@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0b3d2e">
+<title>广东麻将 · 人机 / 联网对战</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 设置页 -->
+  <section id="setup" class="screen">
+    <div class="setup-card">
+      <h1>🀄 广东麻将</h1>
+      <p class="subtitle">推倒胡 · 赖子百搭 · 本机同屏 / 联网对战</p>
+
+      <div class="mode-switch">
+        <button id="modeLocal" class="mode-btn active">📱 本机对战</button>
+        <button id="modeNet" class="mode-btn">🌐 联网对战</button>
+      </div>
+
+      <!-- 本机模式 -->
+      <div id="localPanel">
+        <div class="field">
+          <label>座位设置（本机轮流，可任意搭配真人和电脑）</label>
+          <div id="seatConfig" class="seat-config"></div>
+        </div>
+        <div class="field">
+          <label for="seedInput">随机种子（留空则随机）</label>
+          <input id="seedInput" type="text" inputmode="numeric" placeholder="例如 42，相同种子可复现同一局" autocomplete="off">
+        </div>
+        <button id="startBtn" class="btn primary">开始牌局</button>
+      </div>
+
+      <!-- 联网模式 -->
+      <div id="netPanel" class="hidden">
+        <div class="field">
+          <label for="netName">你的昵称</label>
+          <input id="netName" type="text" maxlength="12" placeholder="例如 小明" autocomplete="off">
+        </div>
+        <button id="createRoomBtn" class="btn primary">创建房间（你是庄家）</button>
+        <div class="join-row">
+          <input id="joinCode" type="text" maxlength="6" placeholder="输入 6 位房间码" autocomplete="off">
+          <button id="joinRoomBtn" class="btn">加入</button>
+        </div>
+        <div id="netNotice" class="net-notice hidden"></div>
+      </div>
+
+      <div class="rules-hint">
+        <b>v2 规则</b>：136 张牌，赖子百搭；吃/碰/明杠/暗杠/补杠/自摸/点炮胡，含<b>抢杠胡</b>。
+        番种含门清·自摸·平胡·碰碰胡·七对·龙七对·十三幺·混一色·清一色·三元刻·大小三元·大小四喜·字一色·全求人·杠上开花·海底捞月。
+        自摸三家各付，点炮一家付 3 倍，底分 = 2^番。联网模式由服务器持有牌局，每人只看自己的手牌。
+      </div>
+    </div>
+  </section>
+
+  <!-- 交接页：换真人时遮蔽手牌（仅本机模式） -->
+  <section id="handoff" class="screen hidden">
+    <div class="handoff-card">
+      <div class="handoff-icon">🙈</div>
+      <h2>请把手机交给</h2>
+      <h1 id="handoffSeat">座位 1</h1>
+      <p>确认周围没有上一家看到屏幕后，再点击进入</p>
+      <button id="handoffBtn" class="btn primary">我是该玩家，开始操作</button>
+    </div>
+  </section>
+
+  <!-- 牌桌 -->
+  <section id="table" class="screen hidden">
+    <header class="topbar">
+      <span id="wallInfo">牌墙 82</span>
+      <span id="wildInfo">赖子 —</span>
+      <span id="roomInfo" class="room-chip hidden"></span>
+      <button id="quitBtn" class="btn tiny ghost">退出</button>
+    </header>
+
+    <div class="opponents" id="opponents"></div>
+
+    <div class="center-area">
+      <div class="last-discard-label" id="discardLabel">牌河</div>
+      <div class="last-discard" id="lastDiscard"></div>
+      <div class="status-line" id="statusLine"></div>
+    </div>
+
+    <div class="action-bar" id="actionBar"></div>
+
+    <div class="my-area">
+      <div class="my-header">
+        <span id="mySeatLabel">座位 0</span>
+        <span id="myScore">1000 分</span>
+      </div>
+      <div class="my-melds" id="myMelds"></div>
+      <div class="my-hand" id="myHand"></div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+  </section>
+
+  <!-- 结算页 -->
+  <section id="result" class="screen hidden">
+    <div class="result-card">
+      <h1 id="resultTitle">牌局结束</h1>
+      <div id="resultDetail" class="result-detail"></div>
+      <div id="resultScores" class="result-scores"></div>
+      <button id="againBtn" class="btn primary">再来一局</button>
+      <button id="backBtn" class="btn ghost">返回大厅</button>
+    </div>
+  </section>
+</div>
+<script type="module" src="./src/ui.js"></script>
+</body>
+</html>

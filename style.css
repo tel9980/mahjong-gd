@@ -1,0 +1,89 @@
+/* 广东麻将 · 手机优先样式（无外部依赖） */
+:root{
+  --green:#0b3d2e; --green2:#125844; --felt:#0e5a43; --gold:#e8c56a;
+  --paper:#f7f2e4; --ink:#222; --muted:#666; --red:#c0392b; --line:#ddd6c4;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--green);color:var(--ink)}
+#app,.screen{height:100%;width:100%}
+.screen{display:flex;flex-direction:column;overflow-y:auto}
+.hidden{display:none!important}
+button{font-family:inherit}
+.btn{border:none;border-radius:10px;padding:14px 18px;font-size:16px;font-weight:700;cursor:pointer;transition:transform .08s,opacity .2s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:linear-gradient(180deg,var(--gold),#c9a64a);color:#3a2b00;width:100%}
+.btn.ghost{background:transparent;color:var(--paper);border:1px solid rgba(255,255,255,.4)}
+.btn.tiny{padding:6px 12px;font-size:13px;border-radius:8px;width:auto}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* 设置页 */
+#setup{align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 50% 20%,#17604a,#07291f)}
+.setup-card{background:var(--paper);border-radius:18px;padding:24px 20px;width:100%;max-width:420px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.setup-card h1{margin:0 0 4px;font-size:30px;text-align:center;color:var(--green)}
+.subtitle{text-align:center;color:var(--muted);margin:0 0 20px;font-size:13px}
+.field{margin-bottom:18px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:8px}
+input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff}
+.seat-config{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seat-toggle{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;display:flex;justify-content:space-between;align-items:center;font-size:14px;cursor:pointer}
+.seat-toggle.ai{background:#eef4ef;border-color:#9fc4a8}
+.seat-toggle .tag{font-size:12px;color:var(--muted)}
+.rules-hint{margin-top:18px;font-size:11px;line-height:1.7;color:var(--muted);background:#eee9d9;border-radius:10px;padding:12px}
+
+/* 模式切换与联网 */
+.mode-switch{display:flex;gap:8px;margin-bottom:18px}
+.mode-btn{flex:1;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
+.mode-btn.active{background:var(--green);color:var(--gold);border-color:var(--green)}
+.join-row{display:flex;gap:8px;margin-top:12px}
+.join-row input{flex:1;min-width:0}
+.join-row .btn{width:auto;white-space:nowrap}
+.net-notice{margin-top:12px;padding:10px 12px;border-radius:10px;background:#eef4ef;font-size:13px;line-height:1.6;word-break:break-all}
+.room-chip{color:var(--gold)!important;border:1px solid var(--gold);cursor:pointer}
+
+/* 交接页 */
+#handoff{align-items:center;justify-content:center;background:linear-gradient(180deg,#07291f,#0b3d2e);color:var(--paper);padding:30px;text-align:center}
+.handoff-icon{font-size:64px}
+.handoff-card h2{font-weight:400;opacity:.8}
+.handoff-card h1{font-size:38px;color:var(--gold);margin:6px 0 18px}
+.handoff-card p{opacity:.7;font-size:13px;margin-bottom:28px}
+.handoff-card .btn{max-width:320px}
+
+/* 牌桌 */
+#table{background:radial-gradient(circle at 50% 35%,#147356,#0a3f2f);padding:8px 8px 12px;color:var(--paper)}
+.topbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:2px 4px 8px}
+.topbar span{background:rgba(0,0,0,.22);padding:5px 10px;border-radius:20px}
+.opponents{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:6px}
+.opp{background:rgba(0,0,0,.22);border-radius:10px;padding:6px 8px;font-size:12px;min-height:56px}
+.opp.active{outline:2px solid var(--gold)}
+.opp .opp-name{display:flex;justify-content:space-between;opacity:.9}
+.opp .tiles-mini{margin-top:4px;font-size:16px;letter-spacing:-3px;white-space:nowrap;overflow:hidden}
+.opp .melds-mini{font-size:11px;opacity:.75;margin-top:2px;white-space:nowrap;overflow:hidden}
+.center-area{text-align:center;margin:4px 0;min-height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.last-discard-label{font-size:11px;opacity:.6}
+.last-discard{font-size:13px;min-height:24px;margin:3px 0}
+.status-line{font-size:14px;color:var(--gold);min-height:22px}
+.action-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:46px;margin:4px 0}
+.action-bar .btn{width:auto;padding:9px 14px;font-size:14px;background:var(--paper);color:var(--green)}
+.action-bar .btn.win{background:var(--red);color:#fff}
+.my-area{background:rgba(0,0,0,.2);border-radius:12px;padding:8px;margin-top:auto}
+.my-header{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px}
+.my-melds{font-size:12px;min-height:18px;opacity:.8;margin-bottom:3px}
+.my-hand{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
+.tile{background:linear-gradient(180deg,#fffdf5,#efe8d4);color:#1a1a1a;border-radius:5px;padding:7px 5px 8px;min-width:30px;text-align:center;font-size:15px;font-weight:700;box-shadow:0 2px 0 #b9b09a,0 3px 5px rgba(0,0,0,.3);cursor:pointer;user-select:none;border:2px solid transparent;position:relative}
+.tile.drawn{border-color:var(--gold)}
+.tile.disabled{opacity:.45;cursor:not-allowed}
+.tile.hint{border-color:#5ec26b}
+.tile.honor{color:var(--red)}
+.tile .sub{font-size:9px;font-weight:400;opacity:.7;position:absolute;top:-1px;right:2px}
+.toast{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(0,0,0,.8);color:#fff;padding:12px 18px;border-radius:10px;font-size:14px;z-index:20;max-width:80%;text-align:center}
+
+/* 结算页 */
+#result{align-items:center;justify-content:center;background:radial-gradient(circle,#17604a,#07291f);padding:20px;color:var(--paper)}
+.result-card{background:var(--paper);color:var(--ink);border-radius:18px;padding:24px 20px;width:100%;max-width:420px;text-align:center}
+.result-card h1{color:var(--green);margin-top:0;font-size:26px}
+.result-detail{font-size:15px;margin:12px 0;line-height:1.6}
+.fan-chip{display:inline-block;background:#eee4c4;border-radius:14px;padding:3px 10px;margin:2px;font-size:12px}
+.result-scores{margin:16px 0;text-align:left;font-size:14px}
+.score-row{display:flex;justify-content:space-between;padding:6px 8px;border-bottom:1px solid var(--line)}
+.score-row .up{color:#1a8a3a}.score-row .down{color:var(--red)}
+.result-card .btn{margin-top:8px}

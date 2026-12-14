@@ -1,0 +1,432 @@
+// 广东麻将 · UI 控制器（原生 ES Module，无框架）
+// 两种模式共用一套牌桌渲染：local = 本机同屏/人机（本地状态机 + 本地 AI），
+// net = 联网房间（服务器权威状态 + SSE 推送 + POST 动作，AI 由服务端代打）。
+import { MahjongGame, PHASE } from './game.js';
+import { chooseDiscard, chooseClaim, chooseKang } from './ai.js';
+import { tileName } from './tiles.js';
+import { canWin } from './rules.js';
+
+const $ = id => document.getElementById(id);
+const screens = ['setup', 'handoff', 'table', 'result'];
+
+let mode = 'local';                    // 'local' | 'net'
+let game = null;                       // 本机模式的状态机
+let seatTypes = ['human', 'ai', 'ai', 'ai'];
+let currentHumanSeat = 0;
+let aiTimer = null;
+let net = null;                        // { code, token, seat, snapshot, es }
+
+function show(name) {
+  screens.forEach(s => $(s).classList.toggle('hidden', s !== name));
+}
+function toast(msg, ms = 1800) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add('hidden'), ms);
+}
+// 昵称等用户可控文本：HTML 上下文转义，纯文本上下文直接用原文
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function plainWho(s, snap, m) {
+  return m === 'net' ? (snap.room?.seats?.[s]?.name || `座位${s}`) : `座位${s}`;
+}
+function clearAiTimer() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+}
+function netNotice(msg) {
+  const el = $('netNotice');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+// ---------- 模式切换 ----------
+$('modeLocal').onclick = () => {
+  mode = 'local';
+  $('modeLocal').classList.add('active');
+  $('modeNet').classList.remove('active');
+  $('localPanel').classList.remove('hidden');
+  $('netPanel').classList.add('hidden');
+};
+$('modeNet').onclick = () => {
+  mode = 'net';
+  $('modeNet').classList.add('active');
+  $('modeLocal').classList.remove('active');
+  $('netPanel').classList.remove('hidden');
+  $('localPanel').classList.add('hidden');
+};
+
+// ---------- 本机设置 ----------
+function renderSeatConfig() {
+  const box = $('seatConfig');
+  box.innerHTML = '';
+  seatTypes.forEach((type, i) => {
+    const b = document.createElement('button');
+    b.className = 'seat-toggle' + (type === 'ai' ? ' ai' : '');
+    b.innerHTML = `<span>座位 ${i} ${i === 0 ? '(庄)' : ''}</span><span class="tag">${type === 'ai' ? '🤖 电脑' : '🧑 真人'}</span>`;
+    b.onclick = () => {
+      seatTypes[i] = seatTypes[i] === 'ai' ? 'human' : 'ai';
+      renderSeatConfig();
+    };
+    box.appendChild(b);
+  });
+}
+
+function startLocal(seed) {
+  const aiSeats = seatTypes.map((t, i) => t === 'ai' ? i : -1).filter(i => i >= 0);
+  game = new MahjongGame({ seed, aiSeats });
+  currentHumanSeat = -1;
+  clearAiTimer();
+  show('handoff');
+  prepareHandoff();
+}
+
+$('startBtn').onclick = () => {
+  const raw = $('seedInput').value.trim();
+  startLocal(raw === '' ? Date.now() : (Number(raw) || raw));
+};
+$('againBtn').onclick = () => {
+  if (mode === 'net') { backToLobby(); return; }
+  startLocal(Date.now());
+};
+$('backBtn').onclick = backToLobby;
+
+function backToLobby() {
+  clearAiTimer();
+  if (net && net.es) { net.es.close(); net.es = null; }
+  net = null;
+  clearSeat();
+  game = null;
+  $('roomInfo').classList.add('hidden');
+  $('againBtn').classList.remove('hidden');
+  show('setup');
+}
+
+$('quitBtn').onclick = () => {
+  if (!confirm('退出当前牌局？本局进度将丢失。')) return;
+  backToLobby();
+};
+
+// ---------- 联网大厅 ----------
+async function postJSON(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+$('createRoomBtn').onclick = async () => {
+  const name = $('netName').value.trim() || '玩家';
+  try {
+    const j = await postJSON('/api/rooms', { name });
+    if (!j.ok) { netNotice(j.error || '创建失败'); return; }
+    enterRoom(j.code, j.token, j.seat);
+  } catch (e) { netNotice('连接服务器失败：' + e.message); }
+};
+
+$('joinRoomBtn').onclick = async () => {
+  const code = $('joinCode').value.trim().toUpperCase();
+  const name = $('netName').value.trim() || '玩家';
+  if (!/^[A-Z0-9]{6}$/.test(code)) { netNotice('房间码应为 6 位字母或数字'); return; }
+  try {
+    const j = await postJSON(`/api/rooms/${code}/join`, { name });
+    if (!j.ok) { netNotice(j.error || '加入失败'); return; }
+    enterRoom(code, j.token, j.seat);
+  } catch (e) { netNotice('连接服务器失败：' + e.message); }
+};
+
+function saveSeat(code, token, seat) {
+  try { sessionStorage.setItem('mahjong_seat', JSON.stringify({ code, token, seat })); } catch {}
+}
+function clearSeat() {
+  try { sessionStorage.removeItem('mahjong_seat'); } catch {}
+}
+function readSeat() {
+  try { return JSON.parse(sessionStorage.getItem('mahjong_seat') || 'null'); } catch { return null; }
+}
+
+function enterRoom(code, token, seat) {
+  clearAiTimer();
+  saveSeat(code, token, seat);
+  net = { code, token, seat, snapshot: null, es: null };
+  if (net.es) net.es.close();
+  const es = new EventSource(`/api/rooms/${code}/events?token=${encodeURIComponent(token)}`);
+  net.es = es;
+  es.onmessage = e => {
+    try {
+      const snap = JSON.parse(e.data);
+      net.snapshot = snap;
+      render(snap, seat, 'net');
+      if (snap.phase === PHASE.ENDED) showResult(snap, seat, 'net');
+    } catch (err) { console.error('SSE parse error', err); }
+  };
+  es.onerror = () => { /* EventSource 自动重连，无需处理 */ };
+  show('table');
+  $('againBtn').classList.add('hidden');
+  const chip = $('roomInfo');
+  chip.textContent = `房间 ${code} · ${seat < 0 ? '旁观' : '座位' + seat}`;
+  chip.classList.remove('hidden');
+  chip.onclick = () => {
+    const url = `${location.origin}/?room=${code}`;
+    navigator.clipboard?.writeText(url).then(
+      () => toast('房间链接已复制'),
+      () => toast('房间码：' + code, 3000),
+    );
+  };
+  toast(seat < 0 ? '房间已满，你以旁观者身份加入' : `已加入房间 ${code}`);
+}
+
+// 自动带房间码进入（点击分享链接）/ 刷新恢复原座位
+(function tryAutoJoin() {
+  const code = new URLSearchParams(location.search).get('room');
+  const saved = readSeat();
+  const tryCode = c => {
+    if (c && /^[A-Z0-9]{6}$/.test(c.toUpperCase())) {
+      $('modeNet').click();
+      $('joinCode').value = c.toUpperCase();
+      $('joinRoomBtn').click();
+    }
+  };
+  // 本机刷新：不用重新加入（否则会占新座位/变旁观），用保存的 token 找回原座位
+  if (saved && /^[A-Z0-9]{6}$/.test(saved.code) && !code) {
+    postJSON(`/api/rooms/${saved.code}/resume`, { token: saved.token })
+      .then(j => {
+        if (j.ok) { $('modeNet').click(); enterRoom(saved.code, saved.token, j.seat); }
+        else { clearSeat(); tryCode(code); }
+      })
+      .catch(() => { clearSeat(); tryCode(code); });
+  } else {
+    tryCode(code);
+  }
+})();
+
+// ---------- 本机交接页 ----------
+function prepareHandoff(seat) {
+  const acting = seat !== undefined ? seat : game.turn;
+  if (seatTypes[acting] === 'ai') {
+    currentHumanSeat = acting;
+    show('table');
+    render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+    scheduleAi();
+    return;
+  }
+  currentHumanSeat = acting;
+  $('handoffSeat').textContent = `座位 ${acting}${acting === game.dealer ? '（庄家）' : ''}`;
+  show('handoff');
+}
+
+$('handoffBtn').onclick = () => {
+  show('table');
+  render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+  if (game.phase !== PHASE.ENDED && seatTypes[game.turn] === 'ai') scheduleAi();
+};
+
+// ---------- 本机 AI 驱动 ----------
+function scheduleAi() {
+  clearAiTimer();
+  if (!game || game.phase === PHASE.ENDED) return;
+  if (seatTypes[game.turn] !== 'ai' && !hasAiClaims()) return;
+  aiTimer = setTimeout(aiStep, 650);
+}
+function hasAiClaims() {
+  if (!game || game.phase !== PHASE.CLAIM) return false;
+  return Object.keys(game.pendingClaims).some(s => seatTypes[+s] === 'ai');
+}
+function aiStep() {
+  if (!game || game.phase === PHASE.ENDED) return;
+  if (game.phase === PHASE.CLAIM) {
+    for (const s of Object.keys(game.pendingClaims)) {
+      const seat = +s;
+      if (seatTypes[seat] !== 'ai') continue;
+      const robKong = game.kangFrom !== null;
+      const tile = robKong ? game.kangTile : game.lastDiscard?.tile;
+      const from = robKong ? game.kangFrom : game.lastDiscard?.from;
+      const opts = { ...game.pendingClaims[seat], _tile: tile };
+      const decision = chooseClaim({
+        hand: game.players[seat].hand, options: opts, wildTile: game.wildTile,
+        meldCount: game.players[seat].melds.length, wallLeft: game.wall.length,
+        isNext: from === undefined ? false : (from + 1) % 4 === seat,
+      });
+      if (decision === 'win') { game.ronWin(seat); finishIfEnded(); return; }
+      if (['pung', 'kong', 'chow'].includes(decision)) {
+        game.claimMelds(seat, decision, decision === 'chow' ? opts.chow[0] : undefined);
+        render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+        scheduleAi();
+        return;
+      }
+      game.passClaim(seat);
+      afterTurnChange();
+      return;
+    }
+    return;
+  }
+  if (game.phase === PHASE.DISCARD && seatTypes[game.turn] === 'ai') {
+    const seat = game.turn;
+    const p = game.players[seat];
+    if (canWin(p.hand, game.wildTile, p.melds.length)) { game.selfDrawWin(); finishIfEnded(); return; }
+    const k = chooseKang(p.hand, p.melds, game.wildTile);
+    if (k) { game.kang(k.tile, { added: k.added }); render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local'); scheduleAi(); return; }
+    game.discard(chooseDiscard(p.hand, game.wildTile, { melds: p.melds }));
+    render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+    scheduleAi();
+  }
+}
+function afterTurnChange() {
+  clearAiTimer();
+  render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+  if (game.phase === PHASE.ENDED) { showResult(game.snapshot(currentHumanSeat), currentHumanSeat, 'local'); return; }
+  if (game.phase === PHASE.CLAIM) {
+    if (Object.keys(game.pendingClaims).some(s => seatTypes[+s] === 'ai')) scheduleAi();
+    return;
+  }
+  prepareHandoff(game.turn);
+}
+function finishIfEnded() {
+  render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+  if (game.phase === PHASE.ENDED) showResult(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+}
+
+// ---------- 统一渲染 ----------
+function render(snap, mySeat, m) {
+  if (!snap) return;
+  $('wallInfo').textContent = `牌墙 ${snap.wallLeft}`;
+  $('wildInfo').textContent = `赖子 ${tileName(snap.wildTile)}`;
+
+  const oppBox = $('opponents');
+  oppBox.innerHTML = '';
+  snap.players.forEach(p => {
+    if (p.seat === mySeat && snap.phase !== PHASE.ENDED) return;
+    const div = document.createElement('div');
+    div.className = 'opp' + (snap.turn === p.seat ? ' active' : '');
+    const meldText = p.melds.map(x => `${x.type === 'chow' ? '吃' : x.type === 'pung' ? '碰' : '杠'}${x.tiles.map(tileName).join('')}`).join(' ');
+    const who = m === 'net' ? esc(snap.room?.seats?.[p.seat]?.name || `座位${p.seat}`) : `座位${p.seat}${p.isAI ? ' 🤖' : ' 🧑'}`;
+    div.innerHTML = `<div class="opp-name"><span>${who}${p.seat === snap.dealer ? '（庄）' : ''}</span><span>${p.score}分 · ${p.handCount}张</span></div>
+      <div class="tiles-mini">${'🀄'.repeat(Math.min(p.handCount, 13))}</div>
+      <div class="melds-mini">${meldText}</div>`;
+    oppBox.appendChild(div);
+  });
+
+  if (snap.lastDiscard) {
+    $('discardLabel').textContent = `座位${snap.lastDiscard.from} 打出`;
+    $('lastDiscard').textContent = tileName(snap.lastDiscard.tile);
+  } else {
+    $('discardLabel').textContent = snap.kangFrom !== null && snap.kangFrom !== undefined ? `座位${snap.kangFrom} 补杠` : '牌河';
+    $('lastDiscard').textContent = snap.kangTile ? tileName(snap.kangTile) : '—';
+  }
+  $('statusLine').textContent = statusText(snap, mySeat, m);
+
+  const myArea = document.querySelector('.my-area');
+  const me = snap.players[mySeat];
+  if (mySeat >= 0 && me && Array.isArray(me.hand) && snap.phase !== PHASE.ENDED) {
+    myArea.style.display = '';
+    $('mySeatLabel').textContent = `座位 ${mySeat}${mySeat === snap.dealer ? '（庄家）' : ''}`;
+    $('myScore').textContent = `${me.score} 分`;
+    $('myMelds').textContent = me.melds.map(x => `${x.type === 'chow' ? '吃' : x.type === 'pung' ? '碰' : '杠'}[${x.tiles.map(tileName).join(' ')}]`).join('  ');
+    const handBox = $('myHand');
+    handBox.innerHTML = '';
+    const canAct = (snap.phase === PHASE.DISCARD && snap.turn === mySeat) ||
+                   (snap.phase === PHASE.CLAIM && !!snap.pendingClaims[mySeat]);
+    me.hand.forEach((t, i) => {
+      const el = document.createElement('div');
+      const isDrawn = snap.drawnTile === t && i === me.hand.length - 1;
+      el.className = 'tile' + (t[1] === 'z' ? ' honor' : '') + (isDrawn ? ' drawn' : '') + (canAct ? '' : ' disabled');
+      el.innerHTML = `${tileName(t)}${t === snap.wildTile ? '<span class="sub">赖</span>' : ''}`;
+      if (canAct && snap.phase === PHASE.DISCARD && snap.turn === mySeat) {
+        el.onclick = () => doAction('discard', { tile: t }, snap, mySeat, m);
+      }
+      handBox.appendChild(el);
+    });
+    renderActionBar(snap, mySeat, m);
+  } else {
+    myArea.style.display = 'none';
+  }
+}
+
+function statusText(snap, mySeat, m) {
+  if (snap.phase === PHASE.ENDED) return '牌局结束';
+  if (snap.phase === PHASE.CLAIM) {
+    if (snap.kangFrom !== null && snap.kangFrom !== undefined) return `座位${snap.kangFrom} 补杠，等待抢杠（${Object.keys(snap.pendingClaims).join(',')}）`;
+    return `等待吃碰胡操作（${Object.keys(snap.pendingClaims).join(',')}）`;
+  }
+  const label = m === 'local' ? (seatTypes[snap.turn] === 'ai' ? '（电脑思考中…）' : '（真人）') : '（等待操作）';
+  return `轮到 座位${snap.turn}${label}`;
+}
+
+function renderActionBar(snap, mySeat, m) {
+  const bar = $('actionBar');
+  bar.innerHTML = '';
+  if (snap.phase === PHASE.DISCARD && snap.turn === mySeat) {
+    const me = snap.players[mySeat];
+    if (canWin(me.hand, snap.wildTile, me.melds.length)) {
+      bar.appendChild(mkBtn('胡', 'win', () => doAction('selfDrawWin', {}, snap, mySeat, m)));
+    }
+    const k = chooseKang(me.hand, me.melds, snap.wildTile);
+    if (k) bar.appendChild(mkBtn(k.added ? '补杠' : '暗杠', '', () => doAction('kang', { tile: k.tile, added: k.added }, snap, mySeat, m)));
+  }
+  if (snap.phase === PHASE.CLAIM && snap.pendingClaims[mySeat]) {
+    const opts = snap.pendingClaims[mySeat];
+    if (opts.win) bar.appendChild(mkBtn('胡', 'win', () => doAction('ronWin', {}, snap, mySeat, m)));
+    if (opts.kong) bar.appendChild(mkBtn('杠', '', () => doAction('kong', {}, snap, mySeat, m)));
+    if (opts.pung) bar.appendChild(mkBtn('碰', '', () => doAction('pung', {}, snap, mySeat, m)));
+    if (opts.chow) opts.chow.forEach(choice => {
+      bar.appendChild(mkBtn('吃 ' + choice.map(tileName).join(''), '', () => doAction('chow', { chow: choice }, snap, mySeat, m)));
+    });
+    bar.appendChild(mkBtn('过', '', () => doAction('pass', {}, snap, mySeat, m)));
+  }
+}
+function mkBtn(label, cls, onclick) {
+  const b = document.createElement('button');
+  b.className = 'btn ' + cls;
+  b.textContent = label;
+  b.onclick = onclick;
+  return b;
+}
+
+// 统一动作分发
+function doAction(action, payload, snap, seat, m) {
+  if (m === 'local') {
+    let r;
+    switch (action) {
+      case 'discard': r = game.discard(payload.tile); break;
+      case 'selfDrawWin': r = game.selfDrawWin(); break;
+      case 'ronWin': r = game.ronWin(seat); break;
+      case 'pung': case 'kong': case 'chow': r = game.claimMelds(seat, action, payload.chow); break;
+      case 'kang': r = game.kang(payload.tile, { added: payload.added }); break;
+      case 'pass': r = game.passClaim(seat); break;
+      default: r = { ok: false, error: '未知操作' };
+    }
+    if (!r.ok) { toast(r.error); return; }
+    afterTurnChange();
+  } else {
+    postJSON(`/api/rooms/${net.code}/action`, { token: net.token, action, ...payload })
+      .then(j => { if (!j.ok) toast(j.error || '操作失败'); })
+      .catch(e => toast('网络错误：' + e.message));
+  }
+}
+
+// ---------- 结算 ----------
+function showResult(snap, mySeat, m) {
+  const r = snap.result;
+  if (!r) return;
+  $('resultTitle').textContent = r.type === 'draw' ? '🤝 流局' : `🎉 ${plainWho(r.winner, snap, m)} ${r.selfDraw ? '自摸' : '胡牌'}`;
+  if (r.type === 'win') {
+    const chips = r.fanList.map(f => `<span class="fan-chip">${esc(f.name)} +${f.fans}</span>`).join('');
+    $('resultDetail').innerHTML = `<div>${r.fans} 番 ${chips}</div><div style="font-size:12px;opacity:.7">${r.selfDraw ? '自摸：三家各付' : `点炮：${esc(plainWho(r.loser, snap, m))} 独付`}</div>`;
+  } else {
+    $('resultDetail').textContent = r.reason;
+  }
+  $('resultScores').innerHTML = snap.players.map(p => {
+    const d = r.delta ? r.delta[p.seat] : 0;
+    const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
+    return `<div class="score-row"><span>${esc(plainWho(p.seat, snap, m))}</span><span class="${cls}">${p.score} 分 ${d ? `(${d > 0 ? '+' : ''}${d})` : ''}</span></div>`;
+  }).join('');
+  show('result');
+}
+
+// ---------- 启动 ----------
+renderSeatConfig();
+show('setup');
