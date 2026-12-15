@@ -28,6 +28,9 @@ input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-rad
 .seat-toggle{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;display:flex;justify-content:space-between;align-items:center;font-size:14px;cursor:pointer}
 .seat-toggle.ai{background:#eef4ef;border-color:#9fc4a8}
 .seat-toggle .tag{font-size:12px;color:var(--muted)}
+.wild-config{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wild-toggle{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer}
+.wild-toggle.active{background:var(--green);color:var(--gold);border-color:var(--green)}
 .rules-hint{margin-top:18px;font-size:11px;line-height:1.7;color:var(--muted);background:#eee9d9;border-radius:10px;padding:12px}
 
 /* 模式切换与联网 */

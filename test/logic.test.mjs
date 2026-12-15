@@ -248,3 +248,18 @@ test('赖子算法：4 张赖子、七对带赖子、十三幺带赖子', () => 
   const score13 = scoreHand({ hand: orphanMiss, winBySelf: true, wildTile: '7z' });
   assert.ok(score13 && score13.fanList.some(f => f.name === '十三幺'));
 });
+
+test('赖子玩法：红中王（红中恒为赖子，不翻牌）', () => {
+  const g = new MahjongGame({ seed: 5, aiSeats: [1, 2, 3], wildRule: 'zhong' });
+  assert.equal(g.wildTile, '5z', '红中王：赖子应为红中 5z');
+  assert.equal(g.wildRule, 'zhong');
+  // 不翻走牌：136 - 13*4 发牌 - 1 庄家摸 = 83
+  assert.equal(g.wall.length, 136 - 13 * 4 - 1);
+  assert.equal(g.snapshot(0).wildTile, '5z');
+  // 红中作赖子：红中红中作将，其余 3 顺 + 1 刻
+  assert.ok(canWin(tiles('5z5z 1m2m3m 4s5s6s 7p8p9p 1z1z1z'), '5z', 0));
+  // 默认翻牌模式不变
+  const g2 = new MahjongGame({ seed: 5 });
+  assert.equal(g2.wildRule, 'flip');
+  assert.equal(g2.wall.length, 82);
+});

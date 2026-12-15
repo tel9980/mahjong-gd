@@ -12,6 +12,7 @@ const screens = ['setup', 'handoff', 'table', 'result'];
 let mode = 'local';                    // 'local' | 'net'
 let game = null;                       // 本机模式的状态机
 let seatTypes = ['human', 'ai', 'ai', 'ai'];
+let wildRule = 'flip';                 // 'flip' 翻牌赖子 | 'zhong' 红中王
 let currentHumanSeat = 0;
 let currentScreen = 'setup';
 let aiTimer = null;
@@ -76,9 +77,24 @@ function renderSeatConfig() {
   });
 }
 
+function renderWildConfig() {
+  const box = $('wildConfig');
+  box.innerHTML = '';
+  [{ id: 'flip', label: '翻牌赖子（默认）' }, { id: 'zhong', label: '红中王（红中当赖子）' }].forEach(opt => {
+    const b = document.createElement('button');
+    b.className = 'wild-toggle' + (wildRule === opt.id ? ' active' : '');
+    b.textContent = opt.label;
+    b.onclick = () => {
+      wildRule = opt.id;
+      renderWildConfig();
+    };
+    box.appendChild(b);
+  });
+}
+
 function startLocal(seed) {
   const aiSeats = seatTypes.map((t, i) => t === 'ai' ? i : -1).filter(i => i >= 0);
-  game = new MahjongGame({ seed, aiSeats });
+  game = new MahjongGame({ seed, aiSeats, wildRule });
   currentHumanSeat = -1;
   clearAiTimer();
   show('handoff');
@@ -462,4 +478,5 @@ function showResult(snap, mySeat, m) {
 
 // ---------- 启动 ----------
 renderSeatConfig();
+renderWildConfig();
 show('setup');

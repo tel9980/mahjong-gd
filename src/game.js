@@ -13,18 +13,23 @@ export const PHASE = {
 };
 
 export class MahjongGame {
-  constructor({ seed = Date.now(), aiSeats = [1, 2, 3], scores = [1000, 1000, 1000, 1000] } = {}) {
+  constructor({ seed = Date.now(), aiSeats = [1, 2, 3], scores = [1000, 1000, 1000, 1000], wildRule = 'flip' } = {}) {
     this.rng = makeRng(seed);
     this.seed = seed;
     this.aiSeats = new Set(aiSeats);
+    this.wildRule = wildRule;
     this.reset(scores);
   }
 
   reset(scores) {
     const wall = shuffle(buildWall(), this.rng);
-    // 赖子：从牌尾取一张作为百搭（广东常见「赖子」由翻牌决定）
-    this.wildTile = wall.pop();
-    this.wall = wall;               // 余 135 张
+    // 赖子玩法：flip = 翻牌（牌尾翻一张作百搭）；zhong = 红中王（红中恒为赖子，不翻牌）
+    if (this.wildRule === 'zhong') {
+      this.wildTile = '5z';
+    } else {
+      this.wildTile = wall.pop();
+    }
+    this.wall = wall;               // flip 余 135 张；zhong 余 136 张
     this.players = Array.from({ length: 4 }, (_, i) => ({
       seat: i,
       hand: [],
