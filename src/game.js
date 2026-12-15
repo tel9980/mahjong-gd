@@ -46,6 +46,7 @@ export class MahjongGame {
     this.pendingClaims = {};        // seat -> { win, pung, kong, chow:[...] }
     this.drawnTile = null;
     this.result = null;
+    this.discards = [];             // 牌河记录 {seat, tile}
     this.log = [];
     this.turnCount = 0;
     // 抢杠：补杠者记在 this.kangFrom，等待其他人抢
@@ -125,6 +126,7 @@ export class MahjongGame {
     p.hand = sortTiles(p.hand);
     this.phase = PHASE.CLAIM;
     this.lastDiscard = { tile, from: this.turn };
+    this.discards.push({ seat: this.turn, tile });
     this._afterKang = false;
     this._log(`座位${this.turn} 打出 ${tile}`);
 
@@ -374,6 +376,7 @@ export class MahjongGame {
       wallLeft: this.wall.length,
       drawnTile: this.drawnTile,
       lastDiscard: this.lastDiscard,
+      discards: this.discards.map(d => ({ ...d })),
       pendingClaims: this.pendingClaims,
       result: this.result,
       kangFrom: this.kangFrom,

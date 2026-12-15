@@ -73,6 +73,44 @@ function renderSeatConfig() {
     b.onclick = () => {
       seatTypes[i] = seatTypes[i] === 'ai' ? 'human' : 'ai';
       renderSeatConfig();
+      renderRuleSummary();
+    };
+    box.appendChild(b);
+  });
+}
+
+const RULE_PRESETS = [
+  { id: 'standard', label: '标准局', meta: '136 张·翻牌赖子', wildRule: 'flip', useFlowers: false },
+  { id: 'zhong', label: '红中王', meta: '136 张·红中赖子', wildRule: 'zhong', useFlowers: false },
+  { id: 'flowers', label: '花牌局', meta: '144 张·花牌', wildRule: 'flip', useFlowers: true },
+];
+
+function renderRuleSummary() {
+  const box = $('ruleSummary');
+  if (!box) return;
+  const humans = seatTypes.filter(t => t === 'human').length;
+  const chips = [
+    useFlowers ? '144 张' : '136 张',
+    wildRule === 'zhong' ? '红中王' : '翻牌赖子',
+    useFlowers ? '花牌 ×8' : '无花牌',
+    `真人 ${humans} / 电脑 ${4 - humans}`,
+  ];
+  box.innerHTML = chips.map(c => `<span class="rule-chip">${esc(c)}</span>`).join('');
+}
+
+function renderPresets() {
+  const box = $('presetRow');
+  if (!box) return;
+  box.innerHTML = '';
+  RULE_PRESETS.forEach(p => {
+    const active = wildRule === p.wildRule && useFlowers === p.useFlowers;
+    const b = document.createElement('button');
+    b.className = 'preset-btn' + (active ? ' active' : '');
+    b.innerHTML = `<b>${esc(p.label)}</b><span>${esc(p.meta)}</span>`;
+    b.onclick = () => {
+      wildRule = p.wildRule;
+      useFlowers = p.useFlowers;
+      refreshRuleUi();
     };
     box.appendChild(b);
   });
@@ -80,30 +118,36 @@ function renderSeatConfig() {
 
 function renderWildConfig() {
   const box = $('wildConfig');
+  if (!box) return;
   box.innerHTML = '';
-  [{ id: 'flip', label: '翻牌赖子（默认）' }, { id: 'zhong', label: '红中王（红中当赖子）' }].forEach(opt => {
+  [
+    { id: 'flip', label: '翻牌赖子', sub: '牌尾翻一张' },
+    { id: 'zhong', label: '红中王', sub: '红中当赖子' },
+  ].forEach(opt => {
     const b = document.createElement('button');
-    b.className = 'wild-toggle' + (wildRule === opt.id ? ' active' : '');
-    b.textContent = opt.label;
-    b.onclick = () => {
-      wildRule = opt.id;
-      renderWildConfig();
-    };
+    b.className = 'seg-btn' + (wildRule === opt.id ? ' active' : '');
+    b.innerHTML = `<b>${opt.label}</b><span>${opt.sub}</span>`;
+    b.onclick = () => { wildRule = opt.id; refreshRuleUi(); };
     box.appendChild(b);
   });
 }
 
 function renderFlowerConfig() {
   const box = $('flowerConfig');
+  if (!box) return;
   box.innerHTML = '';
-  const b = document.createElement('button');
-  b.className = 'wild-toggle' + (useFlowers ? ' active' : '');
-  b.textContent = useFlowers ? '🌸 花牌：开（8 张，每张 +1 番）' : '花牌：关（136 张）';
-  b.onclick = () => {
-    useFlowers = !useFlowers;
-    renderFlowerConfig();
-  };
-  box.appendChild(b);
+  const row = document.createElement('button');
+  row.className = 'switch-row' + (useFlowers ? ' on' : '');
+  row.innerHTML = `<span class="switch-label">加入 8 张花牌<span class="label-hint">春 / 夏 / 秋 / 冬 / 梅 / 兰 / 竹 / 菊 —— 摸到即补花，每张 +1 番</span></span><span class="switch"><span class="knob"></span></span>`;
+  row.onclick = () => { useFlowers = !useFlowers; refreshRuleUi(); };
+  box.appendChild(row);
+}
+
+function refreshRuleUi() {
+  renderPresets();
+  renderWildConfig();
+  renderFlowerConfig();
+  renderRuleSummary();
 }
 
 function startLocal(seed) {
@@ -379,7 +423,16 @@ function render(snap, mySeat, m) {
     $('lastDiscard').textContent = snap.kangTile ? tileName(snap.kangTile) : '—';
     $('lastDiscard').className = 'last-discard' + (snap.kangTile ? ` suit-${snap.kangTile[1]}` : '');
   }
-  $('statusLine').textContent = statusText(snap, mySeat, m);
+  const st = $('statusLine');
+  st.textContent = statusText(snap, mySeat, m);
+  const myTurnNow = (snap.phase === PHASE.DISCARD && snap.turn === mySeat) ||
+                    (snap.phase === PHASE.CLAIM && !!snap.pendingClaims[mySeat]);
+  st.className = 'status-line' + (myTurnNow ? ' mine' : '');
+  const river = $('river');
+  if (river) {
+    river.innerHTML = (snap.discards || []).slice(-20).map(d =>
+      `<span class="river-tile suit-${d.tile[1]}" title="座位${d.seat} 打出">${esc(tileName(d.tile))}</span>`).join('');
+  }
 
   const myArea = document.querySelector('.my-area');
   const me = snap.players[mySeat];
@@ -501,6 +554,5 @@ function showResult(snap, mySeat, m) {
 
 // ---------- 启动 ----------
 renderSeatConfig();
-renderWildConfig();
-renderFlowerConfig();
+refreshRuleUi();
 show('setup');
