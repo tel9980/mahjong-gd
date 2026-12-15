@@ -19,6 +19,13 @@ export function tileName(t) {
   return `${n}${({ m: '万', s: '条', p: '筒' })[suit] || ''}`;
 }
 
+// 摸到的牌会被整手排序打乱位置；同牌值可能有 1-4 张，最后一张即刚摸的那张。
+// 返回新牌在手牌中的下标，找不到返回 -1。
+export function drawnTileIndex(hand, tile) {
+  if (!tile) return -1;
+  return hand.lastIndexOf(tile);
+}
+
 export function tileSortKey(t) {
   const order = { m: 0, s: 1, p: 2, z: 3 };
   return order[t[1]] * 10 + Number(t[0]);

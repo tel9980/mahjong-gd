@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0b3d2e">
-<title>广东麻将 · 人机 / 联网对战</title>
+<title>广东麻将 · 人机 / 本机对战</title>
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -13,11 +13,11 @@
   <section id="setup" class="screen">
     <div class="setup-card">
       <h1>🀄 广东麻将</h1>
-      <p class="subtitle">推倒胡 · 赖子百搭 · 本机同屏 / 联网对战</p>
+      <p class="subtitle">推倒胡 · 赖子百搭 · 本机同屏 / 人机对战</p>
 
       <div class="mode-switch">
         <button id="modeLocal" class="mode-btn active">📱 本机对战</button>
-        <button id="modeNet" class="mode-btn">🌐 联网对战</button>
+        <button id="modeNet" class="mode-btn" hidden>🌐 联网对战</button>
       </div>
 
       <!-- 本机模式 -->
@@ -50,7 +50,7 @@
       <div class="rules-hint">
         <b>v2 规则</b>：136 张牌，赖子百搭；吃/碰/明杠/暗杠/补杠/自摸/点炮胡，含<b>抢杠胡</b>。
         番种含门清·自摸·平胡·碰碰胡·七对·龙七对·十三幺·混一色·清一色·三元刻·大小三元·大小四喜·字一色·全求人·杠上开花·海底捞月。
-        自摸三家各付，点炮一家付 3 倍，底分 = 2^番。联网模式由服务器持有牌局，每人只看自己的手牌。
+        自摸三家各付，点炮一家付 3 倍，底分 = 2^番。本机模式可在同一设备上轮流，或搭配电脑 AI。
       </div>
     </div>
   </section>

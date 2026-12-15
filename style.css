@@ -70,7 +70,8 @@ input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-rad
 .my-melds{font-size:12px;min-height:18px;opacity:.8;margin-bottom:3px}
 .my-hand{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
 .tile{background:linear-gradient(180deg,#fffdf5,#efe8d4);color:#1a1a1a;border-radius:5px;padding:7px 5px 8px;min-width:30px;text-align:center;font-size:15px;font-weight:700;box-shadow:0 2px 0 #b9b09a,0 3px 5px rgba(0,0,0,.3);cursor:pointer;user-select:none;border:2px solid transparent;position:relative}
-.tile.drawn{border-color:var(--gold)}
+.tile.drawn{border-color:var(--gold);margin-left:10px;box-shadow:0 2px 0 #b9b09a,0 0 8px var(--gold),0 3px 5px rgba(0,0,0,.3)}
+.tile.wild{background:linear-gradient(180deg,#fff7d6,#f3dfa0);box-shadow:0 2px 0 #b9a05a,0 0 6px rgba(232,197,106,.6)}
 .tile.disabled{opacity:.45;cursor:not-allowed}
 .tile.hint{border-color:#5ec26b}
 .tile.honor{color:var(--red)}

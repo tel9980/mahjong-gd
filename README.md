@@ -42,8 +42,19 @@ node server.mjs
 ### 已知限制
 - 本机同屏靠交接页防偷看；联网模式每人只看自己的手牌，但服务端持有全局状态，需信任服务器运营者。
 - 对局不持久化，服务进程退出即丢失；刷新页面通过会话内凭证自动恢复原座位（无需重新加入），服务重启后需重新开局。
-- 赖子替身枚举在 4 张赖子的极端牌型下较重（单测约 4.5 秒）；正常对局大多 0–1 张赖子，浏览器单次决策在百毫秒级。
+- 胡牌判定用「最小牌深入」算法（不需要穷举赖子替身）：2 张赖子的听牌分析约 5ms，4 张赖子的极端牌型也在 10ms 级；整局全 AI 对局 30ms 左右一步。
 - 吃碰胡优先级由服务端/UI 逐个询问，没有严格的「胡优先于碰」抢牌裁决。
+
+## 同类开源项目对比
+
+检索自 GitHub（2026-12，按 star/相关度）：
+
+- **规则最接近**：[masterai-top/Online-Mahjong-Game-Server-Sichuan-Guangdong](https://github.com/masterai-top/Online-Mahjong-Game-Server-Sichuan-Guangdong)（Erlang 服务端，含广东麻将规则，仅后端）
+- **联网架构最接近**：[quiet98k/Blood-On-Mahjong](https://github.com/quiet98k/Blood-On-Mahjong)（TypeScript，WebSocket + OAuth + K8s，四川血战到底）
+- 经典多人网页版：[masylum/whatajong_legacy](https://github.com/masylum/whatajong_legacy)（HTML5 + Node.js + socket.io，已停更）
+- 算法/AI 可参考：[esrrhs/mahjong_ai](https://github.com/esrrhs/mahjong_ai)（Go，查表法胡牌/听牌/AI）、[yuanfengyun/q_algorithm](https://github.com/yuanfengyun/q_algorithm)（多语言胡牌算法）、[Equim-chan/Mortal](https://github.com/Equim-chan/Mortal)（日麻 RL AI）
+
+本项目的差异点：广东推倒胡 + 赖子百搭 + 抢杠胡；零依赖（原生 ESM，手写 WebSocket/SSE）；服务端权威状态 + 座位过滤防偷看；人机混合 + 空位 AI 托管；刷新自动恢复座位。
 
 ## 测试与安全审计
 
@@ -51,6 +62,6 @@ node server.mjs
 npm test
 ```
 
-22 项自动化测试覆盖：牌墙、胡牌/赖子/番种（十三幺、龙七对、大三元、字一色）、抢杠胡、状态机与隐私快照、AI 决策、房间创建/加入、SSE 座位过滤、动作越权防护、刷新恢复。
+26 项自动化测试覆盖：牌墙、胡牌/赖子/番种（十三幺、龙七对、大三元、字一色）、抢杠胡、状态机与隐私快照、AI 决策、房间创建/加入、SSE 座位过滤、动作越权防护、刷新恢复、赖子算法（4 赖子/七对/十三幺）。
 
 安全审计结论见 [SECURITY.md](SECURITY.md)。

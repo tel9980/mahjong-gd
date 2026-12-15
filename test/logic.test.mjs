@@ -1,7 +1,7 @@
 // 纯逻辑单元测试（node:test，无第三方依赖）
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWall, makeRng, shuffle, countTiles, sortTiles } from '../src/tiles.js';
+import { buildWall, makeRng, shuffle, countTiles, sortTiles, drawnTileIndex } from '../src/tiles.js';
 import { canWin, winningTiles, scoreHand, settle } from '../src/rules.js';
 import { ORPHANS } from '../src/rules.js';
 import { MahjongGame, PHASE } from '../src/game.js';
@@ -172,4 +172,79 @@ test('杠：暗杠后从牌尾补牌并标记杠上开花', () => {
   assert.equal(g.players[0].melds[0].type, 'kong');
   assert.ok(g._afterKang, '杠后摸牌应标记杠上开花');
   assert.equal(chooseKang(g.players[0].hand, g.players[0].melds, g.wildTile), null, '杠完不应再提示杠');
+});
+
+test('摸牌高亮定位：整手排序后新牌在 lastIndexOf 位置', () => {
+  const hand = tiles('1m2m3m 4m5m6m 7m8m9m 1s2s3s 5z5z');
+  hand.push('7z'); // 新摸的牌，排序前加在末尾
+  const sorted = sortTiles(hand);
+  // 7z 是字牌中最大的，排序后确实落在末位；这里验证 lastIndexOf 无论位置都能定位。
+  assert.equal(sorted[drawnTileIndex(sorted, '7z')], '7z');
+  // 同牌值多张时锁定最后一张（摸到的那张）
+  const many = tiles('1m1m1m 2m2m2m 3m3m3m 4m4m4m 5m5m 6m6m');
+  many.push('1m');
+  assert.equal(drawnTileIndex(many, '1m'), many.lastIndexOf('1m'));
+  assert.equal(drawnTileIndex(many, null), -1);
+});
+
+test('补杠无人抢杠：过牌后自动补牌并回到出牌阶段', () => {
+  const g = new MahjongGame({ seed: 77 });
+  const tile = g.wildTile === '1m' ? '2m' : '1m';
+  const filler = tile === '1m' ? '2m' : '1m';
+  // 座位0 碰 tile + 手里一张 tile 可补杠（有 1 个副露时轮到自己应为 11 张暗手）
+  g.players[0].hand = tiles(`${tile} 3m4m5m 6s7s8s 1p2p3p 5z`);
+  assert.equal(g.players[0].hand.length, 11);
+  g.players[0].melds = [{ type: 'pung', tiles: [tile, tile, tile], from: 1, open: true }];
+  for (let s = 1; s < 4; s++) {
+    const h = tiles('1m1m2m2m3m3m4m4m5m5m6m6m7m7m');
+    g.players[s].hand = h.filter(t => t !== tile);
+    while (g.players[s].hand.length < 13) g.players[s].hand.push(filler === tile ? '9p' : filler);
+  }
+  g.phase = PHASE.DISCARD; g.turn = 0;
+  const r = g.kang(tile, { added: true });
+  assert.ok(r.ok, '应能补杠');
+  assert.equal(g.phase, PHASE.CLAIM, '补杠先进入抢杠等待');
+  assert.equal(Object.keys(g.pendingClaims).length, 0, '无人能抢杠');
+  const wallBefore = g.wall.length;
+  const pass = g.passClaims();
+  assert.ok(pass.ok, '无人抢杠时可确认过牌');
+  assert.equal(g.phase, PHASE.DISCARD, '确认后回到出牌阶段');
+  assert.equal(g.turn, 0, '补杠者继续出牌');
+  assert.equal(g.wall.length, wallBefore - 1, '补牌从牌尾摸一张');
+  assert.equal(g.players[0].hand.length, 11, '补杠后 11 张暗手等待打出（11-1+1）');
+});
+
+test('混合人机：AI 过牌后真人吃碰胡机会保留，且可单人过牌', () => {
+  const g = new MahjongGame({ seed: 123, aiSeats: [1, 3] });
+  // 座位0 真人握两张 1m 可碰；座位2 真人；座位1 AI 也有 1m 可碰
+  g.players[0].hand = tiles('1m1m 2s3s4s 5s6s7s 1p2p3p 5z6z');
+  g.players[1].hand = tiles('1m 2m3m4m 5s6s7s 1p2p3p 5z 9p');
+  g.players[2].hand = tiles('2m3m4m 5s6s7s 1p2p3p 5z 9p 9s');
+  g.players[3].hand = tiles('3m4m5m 6s7s8s 2p3p4p 6z 9p 9s');
+  g.phase = PHASE.DISCARD; g.turn = 1;
+  const r = g.discard('1m');
+  assert.ok(r.ok, 'AI 座位1 打出 1m');
+  assert.equal(g.phase, PHASE.CLAIM);
+  const claims = g.pendingClaims;
+  assert.ok(claims[0]?.pung, '真人座位0 应保留碰的机会');
+  // AI 座位3 若无操作不出现在 claims；真人过牌只删自己，不影响别人
+  const before = Object.keys(g.pendingClaims);
+  g.passClaim(0);
+  assert.ok(!g.pendingClaims[0], '真人0 过牌后自己的机会清除');
+  assert.ok(Object.keys(g.pendingClaims).every(s => +s !== 0), '不影响其他待决座位');
+});
+
+test('赖子算法：4 张赖子、七对带赖子、十三幺带赖子', () => {
+  // 4 张赖子极端牌型（旧实现会枚举赖子替身组合爆炸）
+  assert.ok(canWin(tiles('1m1m1m1m 2s3s4s 5s6s7s 1p2p3p 9p'), '1m', 0));
+  // 七对带赖子：6 对 + 2 张赖子 凑成第 7 对
+  const seven = tiles('1m1m 2m2m 3s3s 4s4s 5p5p 6p6p 7z7z');
+  assert.ok(canWin(seven, '7z', 0));
+  const scoreSeven = scoreHand({ hand: seven, winBySelf: true, wildTile: '7z' });
+  assert.ok(scoreSeven && scoreSeven.fanList.some(f => f.name === '七对' || f.name === '龙七对'));
+  // 十三幺带赖子：12 种幺九字牌 + 1 张重复 + 1 张赖子补缺
+  const orphanMiss = tiles('1m9m1s9s1p9p 1z2z3z4z5z6z 1m 7z');
+  assert.ok(canWin(orphanMiss, '7z', 0));
+  const score13 = scoreHand({ hand: orphanMiss, winBySelf: true, wildTile: '7z' });
+  assert.ok(score13 && score13.fanList.some(f => f.name === '十三幺'));
 });

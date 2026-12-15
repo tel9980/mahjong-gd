@@ -3,7 +3,7 @@
 // net = 联网房间（服务器权威状态 + SSE 推送 + POST 动作，AI 由服务端代打）。
 import { MahjongGame, PHASE } from './game.js';
 import { chooseDiscard, chooseClaim, chooseKang } from './ai.js';
-import { tileName } from './tiles.js';
+import { tileName, drawnTileIndex } from './tiles.js';
 import { canWin } from './rules.js';
 
 const $ = id => document.getElementById(id);
@@ -13,10 +13,12 @@ let mode = 'local';                    // 'local' | 'net'
 let game = null;                       // 本机模式的状态机
 let seatTypes = ['human', 'ai', 'ai', 'ai'];
 let currentHumanSeat = 0;
+let currentScreen = 'setup';
 let aiTimer = null;
 let net = null;                        // { code, token, seat, snapshot, es }
 
 function show(name) {
+  currentScreen = name;
   screens.forEach(s => $(s).classList.toggle('hidden', s !== name));
 }
 function toast(msg, ms = 1800) {
@@ -181,7 +183,9 @@ function enterRoom(code, token, seat) {
 }
 
 // 自动带房间码进入（点击分享链接）/ 刷新恢复原座位
+// 静态部署（CF Pages 等）没有房间 API，这段静默跳过，只保留本机玩法。
 (function tryAutoJoin() {
+  if (location.hostname.endsWith('.pages.dev') || location.hostname === 'mj.1211.cc.cd') return;
   const code = new URLSearchParams(location.search).get('room');
   const saved = readSeat();
   const tryCode = c => {
@@ -205,16 +209,21 @@ function enterRoom(code, token, seat) {
 })();
 
 // ---------- 本机交接页 ----------
+function needHandoff(seat) {
+  return currentScreen !== 'table' || currentHumanSeat !== seat;
+}
+
 function prepareHandoff(seat) {
   const acting = seat !== undefined ? seat : game.turn;
+  currentHumanSeat = acting;
   if (seatTypes[acting] === 'ai') {
-    currentHumanSeat = acting;
+    // 电脑回合不亮任何人的手牌，旁观视角自动推进
     show('table');
-    render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+    render(game.snapshot(-1), -1, 'local');
     scheduleAi();
     return;
   }
-  currentHumanSeat = acting;
+  $('handoffBtn').textContent = '我是该玩家，开始操作';
   $('handoffSeat').textContent = `座位 ${acting}${acting === game.dealer ? '（庄家）' : ''}`;
   show('handoff');
 }
@@ -222,19 +231,43 @@ function prepareHandoff(seat) {
 $('handoffBtn').onclick = () => {
   show('table');
   render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
-  if (game.phase !== PHASE.ENDED && seatTypes[game.turn] === 'ai') scheduleAi();
+  // 只有轮到电脑出牌才自动推进；真人回合 / 吃碰胡回合等待玩家点按钮
+  if (game.phase === PHASE.DISCARD && seatTypes[game.turn] === 'ai') scheduleAi();
 };
 
 // ---------- 本机 AI 驱动 ----------
 function scheduleAi() {
   clearAiTimer();
   if (!game || game.phase === PHASE.ENDED) return;
-  if (seatTypes[game.turn] !== 'ai' && !hasAiClaims()) return;
+  if (game.phase === PHASE.CLAIM) {
+    const seats = Object.keys(game.pendingClaims).map(Number);
+    const human = seats.find(s => seatTypes[s] === 'human');
+    if (human !== undefined) {
+      if (needHandoff(human)) prepareClaimHandoff(human);
+      return;
+    }
+    if (!seats.length) {
+      // 补杠无人抢杠：确认补牌并回到出牌阶段
+      if (game.kangFrom !== null) game.passClaims();
+      else return; // 普通打出无人吃碰时 discard() 已自动推进
+      render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
+      scheduleAi();
+      return;
+    }
+  } else if (seatTypes[game.turn] !== 'ai') {
+    // 轮到真人：先过遮牌交接页再亮手牌（避免出现"电脑打完卡住没人动"）
+    if (needHandoff(game.turn)) prepareHandoff(game.turn);
+    return;
+  }
   aiTimer = setTimeout(aiStep, 650);
 }
-function hasAiClaims() {
-  if (!game || game.phase !== PHASE.CLAIM) return false;
-  return Object.keys(game.pendingClaims).some(s => seatTypes[+s] === 'ai');
+
+// 吃碰胡阶段轮到真人：单独提示，确认后亮出该座位手牌与操作按钮
+function prepareClaimHandoff(seat) {
+  currentHumanSeat = seat;
+  $('handoffSeat').textContent = `座位 ${seat}（可吃 / 碰 / 胡）`;
+  $('handoffBtn').textContent = '我是该玩家，查看并决定';
+  show('handoff');
 }
 function aiStep() {
   if (!game || game.phase === PHASE.ENDED) return;
@@ -279,11 +312,7 @@ function afterTurnChange() {
   clearAiTimer();
   render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
   if (game.phase === PHASE.ENDED) { showResult(game.snapshot(currentHumanSeat), currentHumanSeat, 'local'); return; }
-  if (game.phase === PHASE.CLAIM) {
-    if (Object.keys(game.pendingClaims).some(s => seatTypes[+s] === 'ai')) scheduleAi();
-    return;
-  }
-  prepareHandoff(game.turn);
+  scheduleAi();
 }
 function finishIfEnded() {
   render(game.snapshot(currentHumanSeat), currentHumanSeat, 'local');
@@ -330,10 +359,14 @@ function render(snap, mySeat, m) {
     handBox.innerHTML = '';
     const canAct = (snap.phase === PHASE.DISCARD && snap.turn === mySeat) ||
                    (snap.phase === PHASE.CLAIM && !!snap.pendingClaims[mySeat]);
+    // 摸到的牌经整手排序后位置不固定（同牌值的最后一张即新摸那张），
+    // 用 lastIndexOf 精确定位，使其高亮并单独留白，贴近真实理牌习惯。
+    const drawnIdx = canAct && snap.phase === PHASE.DISCARD
+      ? drawnTileIndex(me.hand, snap.drawnTile) : -1;
     me.hand.forEach((t, i) => {
       const el = document.createElement('div');
-      const isDrawn = snap.drawnTile === t && i === me.hand.length - 1;
-      el.className = 'tile' + (t[1] === 'z' ? ' honor' : '') + (isDrawn ? ' drawn' : '') + (canAct ? '' : ' disabled');
+      const isDrawn = i === drawnIdx;
+      el.className = 'tile' + (t[1] === 'z' ? ' honor' : '') + (isDrawn ? ' drawn' : '') + (canAct ? '' : ' disabled') + (t === snap.wildTile ? ' wild' : '');
       el.innerHTML = `${tileName(t)}${t === snap.wildTile ? '<span class="sub">赖</span>' : ''}`;
       if (canAct && snap.phase === PHASE.DISCARD && snap.turn === mySeat) {
         el.onclick = () => doAction('discard', { tile: t }, snap, mySeat, m);
