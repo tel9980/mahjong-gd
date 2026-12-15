@@ -136,3 +136,24 @@ input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-rad
 
 .river{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin-top:8px;max-width:340px;max-height:96px;overflow:hidden}
 .river-tile{font-size:12px;font-weight:700;background:rgba(255,255,255,.88);border-radius:4px;padding:2px 4px;min-width:24px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+
+/* 对手牌背 / 副露 / 花牌小牌面 / 听牌提示（v4 显示优化） */
+.opp .tiles-mini{display:flex;gap:2px;margin-top:4px;white-space:nowrap;overflow:hidden}
+.opp .tiles-mini .back{display:inline-block;width:9px;height:18px;border-radius:2px 2px 3px 3px;background:linear-gradient(180deg,#2f7a63,#134234);border:1px solid rgba(255,255,255,.28);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.opp .melds-mini{display:flex;flex-wrap:wrap;gap:3px;margin-top:2px}
+.mini-tile{display:inline-block;background:#fff;color:#1b1b1b;font-weight:800;font-size:12px;line-height:1.15;border-radius:3px;padding:2px 3px;min-width:24px;text-align:center;box-shadow:0 1px 0 rgba(0,0,0,.25);vertical-align:middle}
+.mini-tile.suit-m{color:#c0392b}
+.mini-tile.suit-s{color:#1e8449}
+.mini-tile.suit-p{color:#1f5fa8}
+.mini-tile.suit-z{color:var(--red)}
+.mini-tile.suit-h,.mini-tile.flower{color:#8e44ad;background:linear-gradient(180deg,#fbf4ff,#efe2fb)}
+.meld-chip{display:inline-flex;align-items:center;gap:2px;background:rgba(0,0,0,.18);border-radius:6px;padding:2px 4px}
+.meld-chip i{font-style:normal;font-size:10px;opacity:.75;margin-right:1px}
+.my-flowers{display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.flower-label{font-size:11px;opacity:.85}
+.flower-fan{font-size:11px;font-weight:700;color:#f0d78c}
+.opp .opp-flowers{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.opp .opp-flowers .mini-tile{font-size:10px;min-width:18px;padding:1px 2px}
+.my-hint{font-size:12px;color:#ffe49a;min-height:18px;margin:2px 0 4px;text-align:center}
+.who-tag{font-size:10px;font-weight:400;opacity:.8;margin-left:4px;padding:1px 4px;border:1px solid rgba(255,255,255,.35);border-radius:6px}
+.handoff-icon{font-weight:800}

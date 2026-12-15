@@ -4,7 +4,7 @@
 import { MahjongGame, PHASE } from './game.js';
 import { chooseDiscard, chooseClaim, chooseKang } from './ai.js';
 import { tileName, drawnTileIndex } from './tiles.js';
-import { canWin } from './rules.js';
+import { canWin, winningTiles } from './rules.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['setup', 'handoff', 'table', 'result'];
@@ -46,6 +46,24 @@ function netNotice(msg) {
   el.classList.remove('hidden');
 }
 
+// ---------- 设置持久化（记住上次规则，下次打开沿用） ----------
+const SETTINGS_KEY = 'mahjong_settings_v1';
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ seatTypes, wildRule, useFlowers }));
+  } catch {}
+}
+function loadSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if (!raw) return;
+    if (Array.isArray(raw.seatTypes) && raw.seatTypes.length === 4 &&
+        raw.seatTypes.every(t => t === 'human' || t === 'ai')) seatTypes = raw.seatTypes.slice();
+    if (raw.wildRule === 'flip' || raw.wildRule === 'zhong') wildRule = raw.wildRule;
+    if (typeof raw.useFlowers === 'boolean') useFlowers = raw.useFlowers;
+  } catch {}
+}
+
 // ---------- 模式切换 ----------
 $('modeLocal').onclick = () => {
   mode = 'local';
@@ -69,11 +87,12 @@ function renderSeatConfig() {
   seatTypes.forEach((type, i) => {
     const b = document.createElement('button');
     b.className = 'seat-toggle' + (type === 'ai' ? ' ai' : '');
-    b.innerHTML = `<span>座位 ${i} ${i === 0 ? '(庄)' : ''}</span><span class="tag">${type === 'ai' ? '🤖 电脑' : '🧑 真人'}</span>`;
+    b.innerHTML = `<span>座位 ${i} ${i === 0 ? '(庄)' : ''}</span><span class="tag">${type === 'ai' ? '电脑' : '真人'}</span>`;
     b.onclick = () => {
       seatTypes[i] = seatTypes[i] === 'ai' ? 'human' : 'ai';
       renderSeatConfig();
       renderRuleSummary();
+      saveSettings();
     };
     box.appendChild(b);
   });
@@ -85,17 +104,24 @@ const RULE_PRESETS = [
   { id: 'flowers', label: '花牌局', meta: '144 张·花牌', wildRule: 'flip', useFlowers: true },
 ];
 
-function renderRuleSummary() {
-  const box = $('ruleSummary');
-  if (!box) return;
-  const humans = seatTypes.filter(t => t === 'human').length;
+function ruleChips(includeSeats) {
   const chips = [
     useFlowers ? '144 张' : '136 张',
     wildRule === 'zhong' ? '红中王' : '翻牌赖子',
     useFlowers ? '花牌 ×8' : '无花牌',
-    `真人 ${humans} / 电脑 ${4 - humans}`,
   ];
-  box.innerHTML = chips.map(c => `<span class="rule-chip">${esc(c)}</span>`).join('');
+  if (includeSeats) {
+    const humans = seatTypes.filter(t => t === 'human').length;
+    chips.push(`真人 ${humans} / 电脑 ${4 - humans}`);
+  }
+  return chips;
+}
+function renderRuleSummary() {
+  [['ruleSummary', true], ['netRuleSummary', false]].forEach(([id, seats]) => {
+    const box = $(id);
+    if (!box) return;
+    box.innerHTML = ruleChips(seats).map(c => `<span class="rule-chip">${esc(c)}</span>`).join('');
+  });
 }
 
 function renderPresets() {
@@ -117,30 +143,34 @@ function renderPresets() {
 }
 
 function renderWildConfig() {
-  const box = $('wildConfig');
-  if (!box) return;
-  box.innerHTML = '';
-  [
-    { id: 'flip', label: '翻牌赖子', sub: '牌尾翻一张' },
-    { id: 'zhong', label: '红中王', sub: '红中当赖子' },
-  ].forEach(opt => {
-    const b = document.createElement('button');
-    b.className = 'seg-btn' + (wildRule === opt.id ? ' active' : '');
-    b.innerHTML = `<b>${opt.label}</b><span>${opt.sub}</span>`;
-    b.onclick = () => { wildRule = opt.id; refreshRuleUi(); };
-    box.appendChild(b);
+  ['wildConfig', 'netWildConfig'].forEach(id => {
+    const box = $(id);
+    if (!box) return;
+    box.innerHTML = '';
+    [
+      { id: 'flip', label: '翻牌赖子', sub: '牌尾翻一张' },
+      { id: 'zhong', label: '红中王', sub: '红中当赖子' },
+    ].forEach(opt => {
+      const b = document.createElement('button');
+      b.className = 'seg-btn' + (wildRule === opt.id ? ' active' : '');
+      b.innerHTML = `<b>${opt.label}</b><span>${opt.sub}</span>`;
+      b.onclick = () => { wildRule = opt.id; refreshRuleUi(); };
+      box.appendChild(b);
+    });
   });
 }
 
 function renderFlowerConfig() {
-  const box = $('flowerConfig');
-  if (!box) return;
-  box.innerHTML = '';
-  const row = document.createElement('button');
-  row.className = 'switch-row' + (useFlowers ? ' on' : '');
-  row.innerHTML = `<span class="switch-label">加入 8 张花牌<span class="label-hint">春 / 夏 / 秋 / 冬 / 梅 / 兰 / 竹 / 菊 —— 摸到即补花，每张 +1 番</span></span><span class="switch"><span class="knob"></span></span>`;
-  row.onclick = () => { useFlowers = !useFlowers; refreshRuleUi(); };
-  box.appendChild(row);
+  ['flowerConfig', 'netFlowerConfig'].forEach(id => {
+    const box = $(id);
+    if (!box) return;
+    box.innerHTML = '';
+    const row = document.createElement('button');
+    row.className = 'switch-row' + (useFlowers ? ' on' : '');
+    row.innerHTML = `<span class="switch-label">加入 8 张花牌<span class="label-hint">春 / 夏 / 秋 / 冬 / 梅 / 兰 / 竹 / 菊 —— 摸到即补花，每张 +1 番</span></span><span class="switch"><span class="knob"></span></span>`;
+    row.onclick = () => { useFlowers = !useFlowers; refreshRuleUi(); };
+    box.appendChild(row);
+  });
 }
 
 function refreshRuleUi() {
@@ -148,6 +178,7 @@ function refreshRuleUi() {
   renderWildConfig();
   renderFlowerConfig();
   renderRuleSummary();
+  saveSettings();
 }
 
 function startLocal(seed) {
@@ -198,7 +229,7 @@ async function postJSON(url, body) {
 $('createRoomBtn').onclick = async () => {
   const name = $('netName').value.trim() || '玩家';
   try {
-    const j = await postJSON('/api/rooms', { name });
+    const j = await postJSON('/api/rooms', { name, wildRule, useFlowers });
     if (!j.ok) { netNotice(j.error || '创建失败'); return; }
     enterRoom(j.code, j.token, j.seat);
   } catch (e) { netNotice('连接服务器失败：' + e.message); }
@@ -255,6 +286,11 @@ function enterRoom(code, token, seat) {
   };
   toast(seat < 0 ? '房间已满，你以旁观者身份加入' : `已加入房间 ${code}`);
 }
+
+// 有房间服务时才显示「联网对战」入口（静态部署无后端，保持隐藏）
+fetch('./api/health').then(r => r.ok ? r.json() : null).then(j => {
+  if (j && j.ok && j.net) $('modeNet').hidden = false;
+}).catch(() => {});
 
 // 自动带房间码进入（点击分享链接）/ 刷新恢复原座位
 // 静态部署（CF Pages 等）没有房间 API，这段静默跳过，只保留本机玩法。
@@ -394,6 +430,43 @@ function finishIfEnded() {
 }
 
 // ---------- 统一渲染 ----------
+function miniTileHTML(t) {
+  return `<span class="mini-tile suit-${t[1]}">${esc(tileName(t))}</span>`;
+}
+function meldsHTML(melds) {
+  return (melds || []).map(x => {
+    const label = x.type === 'chow' ? '吃' : x.type === 'pung' ? '碰' : '杠';
+    return `<span class="meld-chip"><i>${label}</i>${x.tiles.map(miniTileHTML).join('')}</span>`;
+  }).join('');
+}
+function flowersHTML(flowers) {
+  return (flowers || []).map(t => `<span class="mini-tile flower">${esc(tileName(t))}</span>`).join('');
+}
+// 听牌提示：出哪张牌能听（只给提示，不代打）
+function tenpaiHint(snap, mySeat) {
+  const me = snap.players[mySeat];
+  if (!me || !Array.isArray(me.hand)) return '';
+  if (snap.phase !== PHASE.DISCARD || snap.turn !== mySeat) return '';
+  const meldCount = me.melds.length;
+  try {
+    if (canWin(me.hand, snap.wildTile, meldCount)) return '';
+    const seen = new Set();
+    let best = null;
+    for (const t of me.hand) {
+      if (seen.has(t)) continue;
+      seen.add(t);
+      const rest = me.hand.slice();
+      rest.splice(rest.indexOf(t), 1);
+      const waits = winningTiles(rest, snap.wildTile, meldCount);
+      if (waits.length && (!best || waits.length > best.waits.length)) best = { tile: t, waits };
+    }
+    if (!best) return '';
+    return `提示：打 ${tileName(best.tile)} 可听 ${best.waits.map(tileName).join(' ')}`;
+  } catch {
+    return '';
+  }
+}
+
 function render(snap, mySeat, m) {
   if (!snap) return;
   $('wallInfo').textContent = `牌墙 ${snap.wallLeft}`;
@@ -405,17 +478,16 @@ function render(snap, mySeat, m) {
     if (p.seat === mySeat && snap.phase !== PHASE.ENDED) return;
     const div = document.createElement('div');
     div.className = 'opp' + (snap.turn === p.seat ? ' active' : '');
-    const meldText = p.melds.map(x => `${x.type === 'chow' ? '吃' : x.type === 'pung' ? '碰' : '杠'}${x.tiles.map(tileName).join('')}`).join(' ');
-    const who = m === 'net' ? esc(snap.room?.seats?.[p.seat]?.name || `座位${p.seat}`) : `座位${p.seat}${p.isAI ? ' 🤖' : ' 🧑'}`;
+    const who = m === 'net' ? esc(snap.room?.seats?.[p.seat]?.name || `座位${p.seat}`) : `座位${p.seat}<span class="who-tag">${p.isAI ? '电脑' : '真人'}</span>`;
     div.innerHTML = `<div class="opp-name"><span>${who}${p.seat === snap.dealer ? '（庄）' : ''}</span><span>${p.score}分 · ${p.handCount}张</span></div>
-      <div class="tiles-mini">${'🀄'.repeat(Math.min(p.handCount, 13))}</div>
-      <div class="melds-mini">${meldText}</div>
-      ${p.flowers && p.flowers.length ? `<div class="opp-flowers">🌸 ${p.flowers.map(tileName).join(' ')}</div>` : ''}`;
+      <div class="tiles-mini">${'<span class="back"></span>'.repeat(Math.min(p.handCount, 13))}</div>
+      <div class="melds-mini">${meldsHTML(p.melds)}</div>
+      ${p.flowers && p.flowers.length ? `<div class="opp-flowers"><span class="flower-label">花牌</span>${flowersHTML(p.flowers)}</div>` : ''}`;
     oppBox.appendChild(div);
   });
 
   if (snap.lastDiscard) {
-    $('discardLabel').textContent = `座位${snap.lastDiscard.from} 打出`;
+    $('discardLabel').textContent = `${plainWho(snap.lastDiscard.from, snap, m)} 打出`;
     $('lastDiscard').textContent = tileName(snap.lastDiscard.tile);
     $('lastDiscard').className = `last-discard suit-${snap.lastDiscard.tile[1]}`;
   } else {
@@ -440,13 +512,19 @@ function render(snap, mySeat, m) {
     myArea.style.display = '';
     $('mySeatLabel').textContent = `座位 ${mySeat}${mySeat === snap.dealer ? '（庄家）' : ''}`;
     $('myScore').textContent = `${me.score} 分`;
-    $('myMelds').textContent = me.melds.map(x => `${x.type === 'chow' ? '吃' : x.type === 'pung' ? '碰' : '杠'}[${x.tiles.map(tileName).join(' ')}]`).join('  ');
+    $('myMelds').innerHTML = meldsHTML(me.melds);
     const flowerBox = $('myFlowers');
     const fl = me.flowers || [];
-    flowerBox.textContent = fl.length
-      ? `🌸 花牌 ${fl.map(tileName).join(' ')}（+${fl.length} 番）`
-      : (snap.useFlowers ? '🌸 花牌 —' : '');
+    flowerBox.innerHTML = fl.length
+      ? `<span class="flower-label">花牌</span>${flowersHTML(fl)}<span class="flower-fan">+${fl.length} 番</span>`
+      : (snap.useFlowers ? '<span class="flower-label">花牌 —</span>' : '');
     flowerBox.style.display = fl.length || snap.useFlowers ? '' : 'none';
+    const hintEl = $('myHint');
+    if (hintEl) {
+      const hint = tenpaiHint(snap, mySeat);
+      hintEl.textContent = hint;
+      hintEl.style.display = hint ? '' : 'none';
+    }
     const handBox = $('myHand');
     handBox.innerHTML = '';
     const canAct = (snap.phase === PHASE.DISCARD && snap.turn === mySeat) ||
@@ -474,11 +552,13 @@ function render(snap, mySeat, m) {
 function statusText(snap, mySeat, m) {
   if (snap.phase === PHASE.ENDED) return '牌局结束';
   if (snap.phase === PHASE.CLAIM) {
-    if (snap.kangFrom !== null && snap.kangFrom !== undefined) return `座位${snap.kangFrom} 补杠，等待抢杠（${Object.keys(snap.pendingClaims).join(',')}）`;
-    return `等待吃碰胡操作（${Object.keys(snap.pendingClaims).join(',')}）`;
+    const pending = Object.keys(snap.pendingClaims).map(Number)
+      .map(seat => plainWho(seat, snap, m)).join('、');
+    if (snap.kangFrom !== null && snap.kangFrom !== undefined) return `${plainWho(snap.kangFrom, snap, m)} 补杠，等待抢杠（${pending}）`;
+    return `等待吃碰胡操作（${pending}）`;
   }
   const label = m === 'local' ? (seatTypes[snap.turn] === 'ai' ? '（电脑思考中…）' : '（真人）') : '（等待操作）';
-  return `轮到 座位${snap.turn}${label}`;
+  return `轮到 ${plainWho(snap.turn, snap, m)}${label}`;
 }
 
 function renderActionBar(snap, mySeat, m) {
@@ -537,7 +617,7 @@ function doAction(action, payload, snap, seat, m) {
 function showResult(snap, mySeat, m) {
   const r = snap.result;
   if (!r) return;
-  $('resultTitle').textContent = r.type === 'draw' ? '🤝 流局' : `🎉 ${plainWho(r.winner, snap, m)} ${r.selfDraw ? '自摸' : '胡牌'}`;
+  $('resultTitle').textContent = r.type === 'draw' ? '流局' : `${plainWho(r.winner, snap, m)} ${r.selfDraw ? '自摸' : '胡牌'}`;
   if (r.type === 'win') {
     const chips = r.fanList.map(f => `<span class="fan-chip">${esc(f.name)} +${f.fans}</span>`).join('');
     $('resultDetail').innerHTML = `<div>${r.fans} 番 ${chips}</div><div style="font-size:12px;opacity:.7">${r.selfDraw ? '自摸：三家各付' : `点炮：${esc(plainWho(r.loser, snap, m))} 独付`}</div>`;
@@ -553,6 +633,7 @@ function showResult(snap, mySeat, m) {
 }
 
 // ---------- 启动 ----------
+loadSettings();
 renderSeatConfig();
 refreshRuleUi();
 show('setup');

@@ -12,12 +12,12 @@
   <!-- 设置页 -->
   <section id="setup" class="screen">
     <div class="setup-card">
-      <h1>🀄 广东麻将</h1>
+      <h1>广东麻将</h1>
       <p class="subtitle">推倒胡 · 赖子百搭 · 本机同屏 / 人机对战</p>
 
       <div class="mode-switch">
-        <button id="modeLocal" class="mode-btn active">📱 本机对战</button>
-        <button id="modeNet" class="mode-btn" hidden>🌐 联网对战</button>
+        <button id="modeLocal" class="mode-btn active">本机对战</button>
+        <button id="modeNet" class="mode-btn" hidden>联网对战</button>
       </div>
 
       <!-- 本机模式 -->
@@ -58,6 +58,14 @@
           <label for="netName">你的昵称</label>
           <input id="netName" type="text" maxlength="12" placeholder="例如 小明" autocomplete="off">
         </div>
+
+        <div class="field">
+          <label>房间规则 <span class="label-hint">（房主创建时选定，加入者沿用）</span></label>
+          <div class="rule-summary" id="netRuleSummary"></div>
+          <div id="netWildConfig" class="seg"></div>
+          <div id="netFlowerConfig" style="margin-top:8px"></div>
+        </div>
+
         <button id="createRoomBtn" class="btn primary">创建房间（你是庄家）</button>
         <div class="join-row">
           <input id="joinCode" type="text" maxlength="6" placeholder="输入 6 位房间码" autocomplete="off">
@@ -80,7 +88,7 @@
   <!-- 交接页：换真人时遮蔽手牌（仅本机模式） -->
   <section id="handoff" class="screen hidden">
     <div class="handoff-card">
-      <div class="handoff-icon">🙈</div>
+      <div class="handoff-icon">麻</div>
       <h2>请把手机交给</h2>
       <h1 id="handoffSeat">座位 1</h1>
       <p>确认周围没有上一家看到屏幕后，再点击进入</p>
@@ -115,6 +123,7 @@
       </div>
       <div class="my-melds" id="myMelds"></div>
       <div class="my-flowers" id="myFlowers" style="display:none"></div>
+      <div class="my-hint" id="myHint"></div>
       <div class="my-hand" id="myHand"></div>
     </div>
 

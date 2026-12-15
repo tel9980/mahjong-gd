@@ -35,6 +35,7 @@ function newToken() { return randomBytes(24).toString('hex'); }
 function roomInfo(room) {
   return {
     code: room.code,
+    rules: { wildRule: room.game.wildRule, useFlowers: room.game.useFlowers },
     seats: room.game.players.map(p => ({
       seat: p.seat, isAI: p.isAI, name: room.names.get(p.seat) || null,
     })),
@@ -158,14 +159,22 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(url.pathname);
 
+    // 健康检查 / 联网能力探测（设置页据此显示「联网对战」入口）
+    if (req.method === 'GET' && pathname === '/api/health') {
+      return json(res, 200, { ok: true, net: true });
+    }
+
     // 创建房间
     if (req.method === 'POST' && pathname === '/api/rooms') {
       const body = await readBody(req);
       const name = String(body.name || '玩家').slice(0, 12);
       let code = newCode();
       while (rooms.has(code)) code = newCode();
+      // 房主创建时选定规则：赖子玩法（flip / zhong）与是否加 8 张花牌
+      const wildRule = body.wildRule === 'zhong' ? 'zhong' : 'flip';
+      const useFlowers = !!body.useFlowers;
       // 4 座全部先由 AI 托管，创建者占据座位 0；后来者加入时接管某个 AI 座位
-      const game = new MahjongGame({ seed: body.seed || Date.now(), aiSeats: [1, 2, 3] });
+      const game = new MahjongGame({ seed: body.seed || Date.now(), aiSeats: [1, 2, 3], wildRule, useFlowers });
       game.players[0].isAI = false;
       const room = {
         code, game, names: new Map([[0, name]]),

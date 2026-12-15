@@ -45,6 +45,32 @@ test('创建房间返回座位 0 与 token；加入者接管 AI 座位；满员�
   assert.equal(bad.status, 404);
 });
 
+test('健康检查：/api/health 告知客户端联网可用', async () => {
+  const r = await fetch(BASE + '/api/health');
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.deepEqual(j, { ok: true, net: true });
+});
+
+test('房间规则：房主可选赖子玩法与花牌，非法取值回落默认', async () => {
+  const a = await post('/api/rooms', { name: '甲', wildRule: 'zhong', useFlowers: true });
+  assert.equal(a.json.room.rules.wildRule, 'zhong');
+  assert.equal(a.json.room.rules.useFlowers, true);
+  const room = rooms.get(a.json.code);
+  assert.equal(room.game.wildRule, 'zhong');
+  assert.equal(room.game.useFlowers, true);
+  assert.equal(room.game.wildTile, '5z', '红中王时赖子固定为红中');
+  const used = room.game.wall.length + room.game.players.reduce((n, p) => n + p.hand.length + p.flowers.length, 0);
+  assert.equal(used, 144, '花牌局共 144 张（含补花后仍在手里的花牌）');
+
+  const b = await post('/api/rooms', { name: '乙', wildRule: 'bogus' });
+  assert.equal(b.json.room.rules.wildRule, 'flip');
+  assert.equal(b.json.room.rules.useFlowers, false);
+  // 翻牌赖子时牌尾那张被翻出来当赖子（不留在牌墙），所以 136 张里场上可见的是 135 张
+  assert.equal(rooms.get(b.json.code).game.wall.length +
+    rooms.get(b.json.code).game.players.reduce((n, p) => n + p.hand.length + p.flowers.length, 0), 135);
+});
+
 test('SSE 快照只暴露本人手牌；旁观者手牌全空；无效 token 被拒', async () => {
   const a = await post('/api/rooms', { name: '甲' });
   const code = a.json.code;
