@@ -1,7 +1,7 @@
 // 纯逻辑单元测试（node:test，无第三方依赖）
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWall, makeRng, shuffle, countTiles, sortTiles, drawnTileIndex } from '../src/tiles.js';
+import { buildWall, makeRng, shuffle, countTiles, sortTiles, drawnTileIndex, tileName } from '../src/tiles.js';
 import { canWin, winningTiles, scoreHand, settle } from '../src/rules.js';
 import { ORPHANS } from '../src/rules.js';
 import { MahjongGame, PHASE } from '../src/game.js';
@@ -262,4 +262,49 @@ test('赖子玩法：红中王（红中恒为赖子，不翻牌）', () => {
   const g2 = new MahjongGame({ seed: 5 });
   assert.equal(g2.wildRule, 'flip');
   assert.equal(g2.wall.length, 82);
+});
+
+test('十三不靠：13 种互不相靠的牌 + 一张重复', () => {
+  assert.ok(canWin(tiles('1m1m4m7m 1s4s7s 1p4p7p 1z2z3z4z'), null, 0), '全不靠牌型可胡');
+  assert.equal(canWin(tiles('1m2m4m7m 1s4s7s 1p4p7p 1z2z3z4z'), null, 0), null, '1m2m 相靠不可胡');
+  const sc = scoreHand({
+    hand: tiles('1m1m4m7m 1s4s7s 1p4p7p 1z2z3z4z'),
+    winBySelf: true, wildTile: null,
+  });
+  assert.ok(sc && sc.fanList.some(f => f.name === '十三不靠'), '应计十三不靠番');
+  assert.equal(sc.fans, 8, '十三不靠 6 + 门清 1 + 自摸 1');
+});
+
+test('花牌：144 张、补花、每张 +1 番', () => {
+  assert.equal(buildWall().length, 136);
+  assert.equal(buildWall(true).length, 144);
+  assert.equal(tileName('5h'), '梅');
+  assert.equal(tileName('8h'), '菊');
+  const g = new MahjongGame({ seed: 9, aiSeats: [1, 2, 3], useFlowers: true });
+  assert.equal(g.useFlowers, true);
+  assert.equal(g.snapshot(0).useFlowers, true);
+  // 所有牌要么在牌墙、要么在手牌、要么是已亮出的花牌、要么是翻走的赖子
+  const total = g.wall.length + g.players.reduce((s, p) => s + p.hand.length + p.flowers.length, 0) + 1;
+  assert.equal(total, 144, '花牌模式下全牌守恒');
+  for (const p of g.players) {
+    assert.ok(p.hand.every(t => t[1] !== 'h'), '手牌中不应残留花牌');
+  }
+  // 花牌番：门清 1 + 自摸 1 + 花牌 2 = 4（含 1 刻不构成平胡）
+  const sc = scoreHand({
+    hand: tiles('1m2m3m 4s5s6s 7p8p9p 1z1z1z 5z5z'),
+    winBySelf: true, wildTile: null, context: { flowers: 2 },
+  });
+  assert.ok(sc && sc.fanList.some(f => f.name === '花牌' && f.fans === 2), '花牌 2 张应计 2 番');
+  assert.equal(sc.fans, 4);
+});
+
+test('红中王：红中不能碰、不能杠', () => {
+  const g = new MahjongGame({ seed: 7, aiSeats: [1, 2, 3], wildRule: 'zhong' });
+  g.players[0].hand = tiles('5z5z 1m2m3m 4s5s6s 7p8p9p 1z');
+  g.players[1].hand = tiles('5z 2m3m4m 5s6s7s 2p3p4p 2z2z');
+  g.players[2].hand = tiles('1m 2m3m4m 5s6s7s 2p3p4p 2z2z 9p');
+  g.players[3].hand = tiles('9m 2m3m4m 5s6s7s 2p3p4p 6z6z 9p');
+  g.phase = PHASE.DISCARD; g.turn = 1;
+  assert.ok(g.discard('5z').ok);
+  assert.equal(g.pendingClaims[0], undefined, '红中王模式下红中不能碰/杠/吃');
 });

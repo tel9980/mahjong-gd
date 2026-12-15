@@ -2,7 +2,7 @@
 // 座位 0-3，0 为庄家起始。流程：发牌 → 摸牌 → 出牌 → ( others 吃碰杠胡 ) → 下家摸牌 …
 // 所有规则判断委托 rules.js；本文件只管状态流转，不依赖任何 UI/网络。
 
-import { buildWall, shuffle, makeRng, sortTiles } from './tiles.js';
+import { buildWall, shuffle, makeRng, sortTiles, isFlower } from './tiles.js';
 import { canWin, scoreHand, settle } from './rules.js';
 
 export const PHASE = {
@@ -13,27 +13,29 @@ export const PHASE = {
 };
 
 export class MahjongGame {
-  constructor({ seed = Date.now(), aiSeats = [1, 2, 3], scores = [1000, 1000, 1000, 1000], wildRule = 'flip' } = {}) {
+  constructor({ seed = Date.now(), aiSeats = [1, 2, 3], scores = [1000, 1000, 1000, 1000], wildRule = 'flip', useFlowers = false } = {}) {
     this.rng = makeRng(seed);
     this.seed = seed;
     this.aiSeats = new Set(aiSeats);
     this.wildRule = wildRule;
+    this.useFlowers = !!useFlowers;
     this.reset(scores);
   }
 
   reset(scores) {
-    const wall = shuffle(buildWall(), this.rng);
+    const wall = shuffle(buildWall(this.useFlowers), this.rng);
     // 赖子玩法：flip = 翻牌（牌尾翻一张作百搭）；zhong = 红中王（红中恒为赖子，不翻牌）
     if (this.wildRule === 'zhong') {
       this.wildTile = '5z';
     } else {
       this.wildTile = wall.pop();
     }
-    this.wall = wall;               // flip 余 135 张；zhong 余 136 张
+    this.wall = wall;               // flip 余 135 张；zhong 余 136 张；含花牌时再加 8 张
     this.players = Array.from({ length: 4 }, (_, i) => ({
       seat: i,
       hand: [],
       melds: [],                    // {type:'chow'|'pung'|'kong', tiles:[...], from, open, concealed}
+      flowers: [],                  // 花牌（亮出，不进手牌，每张 +1 番）
       score: scores ? scores[i] : 1000,
       isAI: this.aiSeats.has(i),
     }));
@@ -50,24 +52,42 @@ export class MahjongGame {
     this.kangFrom = null;
     this.kangTile = null;
     this.kangPending = {};          // seat -> { win }
-    // 每人发 13 张
+    // 每人发 13 张（摸到花牌即补花，另存 flowers）
     for (let r = 0; r < 13; r++) {
-      for (let s = 0; s < 4; s++) this.players[s].hand.push(this.wall.pop());
+      for (let s = 0; s < 4; s++) {
+        const t = this._drawTile(s);
+        if (t === null) break;
+        this.players[s].hand.push(t);
+      }
     }
     for (const p of this.players) p.hand = sortTiles(p.hand);
     // 庄家先摸
     this._beginTurn(0, true);
   }
 
+  // 从牌墙摸一张有效牌；摸到花牌则自动补花并继续摸，墙空返回 null
+  _drawTile(seat) {
+    while (this.wall.length > 0) {
+      const t = this.wall.pop();
+      if (isFlower(t)) {
+        this.players[seat].flowers.push(t);
+        this._log(`座位${seat} 补花 ${t}`);
+        continue;
+      }
+      return t;
+    }
+    return null;
+  }
+
   _beginTurn(seat, isFirst = false) {
-    if (this.wall.length === 0) {
+    this.turn = seat;
+    const t = this._drawTile(seat);
+    if (t === null) {
       this.phase = PHASE.ENDED;
       this.result = { type: 'draw', reason: '牌墙摸完，流局' };
       this._log(this.result.reason);
       return;
     }
-    this.turn = seat;
-    const t = this.wall.pop();
     this.players[seat].hand.push(t);
     this.players[seat].hand = sortTiles(this.players[seat].hand);
     this.drawnTile = t;
@@ -88,7 +108,7 @@ export class MahjongGame {
       melds: p.melds,
       winBySelf: true,
       wildTile: this.wildTile,
-      context: { afterKang: !!this._afterKang, lastTile: this.wall.length === 0 },
+      context: { afterKang: !!this._afterKang, lastTile: this.wall.length === 0, flowers: p.flowers.length },
     });
     if (!s) return { ok: false, error: '当前手牌不能胡' };
     this._finishWin(this.turn, null, s, true);
@@ -127,12 +147,15 @@ export class MahjongGame {
       if (canWin(testHand, this.wildTile, p.melds.length)) opts.win = true;
 
       const cnt = p.hand.filter(t => t === tile).length;
-      if (cnt >= 3) opts.kong = true;
-      else if (cnt >= 2) opts.pung = true;
+      const noClaimWild = this.wildRule === 'zhong' && tile === '5z';
+      if (!noClaimWild) {
+        if (cnt >= 3) opts.kong = true;
+        else if (cnt >= 2) opts.pung = true;
+      }
 
       // 吃：仅下家，且用数牌组成顺子
       const isNext = (from + 1) % 4 === s;
-      if (isNext && tile[1] !== 'z') {
+      if (!noClaimWild && isNext && tile[1] !== 'z') {
         const n = Number(tile[0]);
         const suit = tile[1];
         const chows = [];
@@ -178,12 +201,12 @@ export class MahjongGame {
 
     // 杠后补一张牌（从牌尾）；碰/吃不摸牌，直接出
     if (type === 'kong') {
-      if (this.wall.length === 0) {
+      const t = this._drawTile(seat);
+      if (t === null) {
         this.phase = PHASE.ENDED;
         this.result = { type: 'draw', reason: '杠时牌墙已空，流局' };
         return { ok: true };
       }
-      const t = this.wall.pop();
       p.hand.push(t);
       p.hand = sortTiles(p.hand);
       this.drawnTile = t;
@@ -209,7 +232,7 @@ export class MahjongGame {
       melds: p.melds,
       winBySelf: false,
       wildTile: this.wildTile,
-      context: { lastTile: this.wall.length === 0, robKong },
+      context: { lastTile: this.wall.length === 0, robKong, flowers: p.flowers.length },
     });
     if (!s) return { ok: false, error: '算番失败' };
     if (robKong) {
@@ -243,12 +266,12 @@ export class MahjongGame {
       p.hand = removeN(p.hand, tile, 4);
       p.melds.push({ type: 'kong', tiles: [tile, tile, tile, tile], from: this.turn, open: false, concealed: true });
     }
-    if (this.wall.length === 0) {
+    const t = this._drawTile(this.turn);
+    if (t === null) {
       this.phase = PHASE.ENDED;
       this.result = { type: 'draw', reason: '杠时牌墙已空，流局' };
       return { ok: true };
     }
-    const t = this.wall.pop();
     p.hand.push(t);
     p.hand = sortTiles(p.hand);
     this.drawnTile = t;
@@ -271,15 +294,16 @@ export class MahjongGame {
 
   // 确认补杠无人抢杠，补牌后回到出牌阶段
   _completeKang() {
-    const p = this.players[this.kangFrom];
+    const seat = this.kangFrom;
+    const p = this.players[seat];
     this.kangFrom = null;
     this.kangTile = null;
-    if (this.wall.length === 0) {
+    const t = this._drawTile(seat);
+    if (t === null) {
       this.phase = PHASE.ENDED;
       this.result = { type: 'draw', reason: '杠时牌墙已空，流局' };
       return;
     }
-    const t = this.wall.pop();
     p.hand.push(t);
     p.hand = sortTiles(p.hand);
     this.drawnTile = t;
@@ -345,6 +369,8 @@ export class MahjongGame {
       turn: this.turn,
       dealer: this.dealer,
       wildTile: this.wildTile,
+      wildRule: this.wildRule,
+      useFlowers: this.useFlowers,
       wallLeft: this.wall.length,
       drawnTile: this.drawnTile,
       lastDiscard: this.lastDiscard,
@@ -358,6 +384,7 @@ export class MahjongGame {
         score: p.score,
         handCount: p.hand.length,
         melds: p.melds,
+        flowers: [...p.flowers],
         hand: forSeat === p.seat ? [...p.hand] : null,
       })),
       log: [...this.log],

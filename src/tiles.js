@@ -5,17 +5,28 @@
 
 export const SUITS = ['m', 's', 'p'];
 export const HONORS = ['1z', '2z', '3z', '4z', '5z', '6z', '7z'];
+export const FLOWERS = ['1h', '2h', '3h', '4h', '5h', '6h', '7h', '8h'];
 
 export const HONOR_NAMES = {
   '1z': '东', '2z': '南', '3z': '西', '4z': '北',
   '5z': '中', '6z': '发', '7z': '白',
 };
 
+export const FLOWER_NAMES = {
+  '1h': '春', '2h': '夏', '3h': '秋', '4h': '冬',
+  '5h': '梅', '6h': '兰', '7h': '竹', '8h': '菊',
+};
+
+export function isFlower(t) {
+  return !!t && t[1] === 'h';
+}
+
 export function tileName(t) {
   if (!t) return '';
   const suit = t[1];
   const n = t[0];
   if (suit === 'z') return HONOR_NAMES[t] || t;
+  if (suit === 'h') return FLOWER_NAMES[t] || t;
   return `${n}${({ m: '万', s: '条', p: '筒' })[suit] || ''}`;
 }
 
@@ -27,7 +38,7 @@ export function drawnTileIndex(hand, tile) {
 }
 
 export function tileSortKey(t) {
-  const order = { m: 0, s: 1, p: 2, z: 3 };
+  const order = { m: 0, s: 1, p: 2, z: 3, h: 4 };
   return order[t[1]] * 10 + Number(t[0]);
 }
 
@@ -35,7 +46,7 @@ export function sortTiles(tiles) {
   return [...tiles].sort((a, b) => tileSortKey(a) - tileSortKey(b));
 }
 
-export function buildWall() {
+export function buildWall(includeFlowers = false) {
   const wall = [];
   for (const s of SUITS) {
     for (let n = 1; n <= 9; n++) {
@@ -45,7 +56,8 @@ export function buildWall() {
   for (const h of HONORS) {
     for (let i = 0; i < 4; i++) wall.push(h);
   }
-  return wall; // 136 张
+  if (includeFlowers) wall.push(...FLOWERS); // 再加 8 张花牌，共 144 张
+  return wall; // 默认 136 张
 }
 
 // mulberry32：小巧的确定性伪随机数发生器，便于测试复现。

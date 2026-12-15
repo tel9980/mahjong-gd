@@ -13,6 +13,7 @@ let mode = 'local';                    // 'local' | 'net'
 let game = null;                       // 本机模式的状态机
 let seatTypes = ['human', 'ai', 'ai', 'ai'];
 let wildRule = 'flip';                 // 'flip' 翻牌赖子 | 'zhong' 红中王
+let useFlowers = false;                // 是否加入 8 张花牌
 let currentHumanSeat = 0;
 let currentScreen = 'setup';
 let aiTimer = null;
@@ -92,9 +93,22 @@ function renderWildConfig() {
   });
 }
 
+function renderFlowerConfig() {
+  const box = $('flowerConfig');
+  box.innerHTML = '';
+  const b = document.createElement('button');
+  b.className = 'wild-toggle' + (useFlowers ? ' active' : '');
+  b.textContent = useFlowers ? '🌸 花牌：开（8 张，每张 +1 番）' : '花牌：关（136 张）';
+  b.onclick = () => {
+    useFlowers = !useFlowers;
+    renderFlowerConfig();
+  };
+  box.appendChild(b);
+}
+
 function startLocal(seed) {
   const aiSeats = seatTypes.map((t, i) => t === 'ai' ? i : -1).filter(i => i >= 0);
-  game = new MahjongGame({ seed, aiSeats, wildRule });
+  game = new MahjongGame({ seed, aiSeats, wildRule, useFlowers });
   currentHumanSeat = -1;
   clearAiTimer();
   show('handoff');
@@ -339,7 +353,7 @@ function finishIfEnded() {
 function render(snap, mySeat, m) {
   if (!snap) return;
   $('wallInfo').textContent = `牌墙 ${snap.wallLeft}`;
-  $('wildInfo').textContent = `赖子 ${tileName(snap.wildTile)}`;
+  $('wildInfo').textContent = snap.wildRule === 'zhong' ? `红中王 · 赖子 ${tileName(snap.wildTile)}` : `赖子 ${tileName(snap.wildTile)}`;
 
   const oppBox = $('opponents');
   oppBox.innerHTML = '';
@@ -351,16 +365,19 @@ function render(snap, mySeat, m) {
     const who = m === 'net' ? esc(snap.room?.seats?.[p.seat]?.name || `座位${p.seat}`) : `座位${p.seat}${p.isAI ? ' 🤖' : ' 🧑'}`;
     div.innerHTML = `<div class="opp-name"><span>${who}${p.seat === snap.dealer ? '（庄）' : ''}</span><span>${p.score}分 · ${p.handCount}张</span></div>
       <div class="tiles-mini">${'🀄'.repeat(Math.min(p.handCount, 13))}</div>
-      <div class="melds-mini">${meldText}</div>`;
+      <div class="melds-mini">${meldText}</div>
+      ${p.flowers && p.flowers.length ? `<div class="opp-flowers">🌸 ${p.flowers.map(tileName).join(' ')}</div>` : ''}`;
     oppBox.appendChild(div);
   });
 
   if (snap.lastDiscard) {
     $('discardLabel').textContent = `座位${snap.lastDiscard.from} 打出`;
     $('lastDiscard').textContent = tileName(snap.lastDiscard.tile);
+    $('lastDiscard').className = `last-discard suit-${snap.lastDiscard.tile[1]}`;
   } else {
     $('discardLabel').textContent = snap.kangFrom !== null && snap.kangFrom !== undefined ? `座位${snap.kangFrom} 补杠` : '牌河';
     $('lastDiscard').textContent = snap.kangTile ? tileName(snap.kangTile) : '—';
+    $('lastDiscard').className = 'last-discard' + (snap.kangTile ? ` suit-${snap.kangTile[1]}` : '');
   }
   $('statusLine').textContent = statusText(snap, mySeat, m);
 
@@ -371,6 +388,12 @@ function render(snap, mySeat, m) {
     $('mySeatLabel').textContent = `座位 ${mySeat}${mySeat === snap.dealer ? '（庄家）' : ''}`;
     $('myScore').textContent = `${me.score} 分`;
     $('myMelds').textContent = me.melds.map(x => `${x.type === 'chow' ? '吃' : x.type === 'pung' ? '碰' : '杠'}[${x.tiles.map(tileName).join(' ')}]`).join('  ');
+    const flowerBox = $('myFlowers');
+    const fl = me.flowers || [];
+    flowerBox.textContent = fl.length
+      ? `🌸 花牌 ${fl.map(tileName).join(' ')}（+${fl.length} 番）`
+      : (snap.useFlowers ? '🌸 花牌 —' : '');
+    flowerBox.style.display = fl.length || snap.useFlowers ? '' : 'none';
     const handBox = $('myHand');
     handBox.innerHTML = '';
     const canAct = (snap.phase === PHASE.DISCARD && snap.turn === mySeat) ||
@@ -382,7 +405,7 @@ function render(snap, mySeat, m) {
     me.hand.forEach((t, i) => {
       const el = document.createElement('div');
       const isDrawn = i === drawnIdx;
-      el.className = 'tile' + (t[1] === 'z' ? ' honor' : '') + (isDrawn ? ' drawn' : '') + (canAct ? '' : ' disabled') + (t === snap.wildTile ? ' wild' : '');
+      el.className = 'tile suit-' + t[1] + (t[1] === 'z' ? ' honor' : '') + (isDrawn ? ' drawn' : '') + (canAct ? '' : ' disabled') + (t === snap.wildTile ? ' wild' : '');
       el.innerHTML = `${tileName(t)}${t === snap.wildTile ? '<span class="sub">赖</span>' : ''}`;
       if (canAct && snap.phase === PHASE.DISCARD && snap.turn === mySeat) {
         el.onclick = () => doAction('discard', { tile: t }, snap, mySeat, m);
@@ -479,4 +502,5 @@ function showResult(snap, mySeat, m) {
 // ---------- 启动 ----------
 renderSeatConfig();
 renderWildConfig();
+renderFlowerConfig();
 show('setup');

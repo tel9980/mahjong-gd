@@ -31,6 +31,10 @@
           <div id="wildConfig" class="wild-config"></div>
         </div>
         <div class="field">
+          <label>花牌（可选，8 张，摸到即补花，每张 +1 番）</label>
+          <div id="flowerConfig" class="wild-config"></div>
+        </div>
+        <div class="field">
           <label for="seedInput">随机种子（留空则随机）</label>
           <input id="seedInput" type="text" inputmode="numeric" placeholder="例如 42，相同种子可复现同一局" autocomplete="off">
         </div>
@@ -52,8 +56,8 @@
       </div>
 
       <div class="rules-hint">
-        <b>v2 规则</b>：136 张牌，赖子百搭（可选翻牌赖子 / 红中王）；吃/碰/明杠/暗杠/补杠/自摸/点炮胡，含<b>抢杠胡</b>。
-        番种含门清·自摸·平胡·碰碰胡·七对·龙七对·十三幺·混一色·清一色·三元刻·大小三元·大小四喜·字一色·全求人·杠上开花·海底捞月。
+        <b>v2 规则</b>：136 张牌（可选 +8 张花牌），赖子百搭（可选翻牌赖子 / 红中王，红中王时红中不能碰杠）；吃/碰/明杠/暗杠/补杠/自摸/点炮胡，含<b>抢杠胡</b>。
+        番种含门清·自摸·平胡·碰碰胡·七对·龙七对·十三幺·十三不靠·混一色·清一色·三元刻·大小三元·大小四喜·字一色·全求人·杠上开花·海底捞月，花牌每张 +1 番。
         自摸三家各付，点炮一家付 3 倍，底分 = 2^番。本机模式可在同一设备上轮流，或搭配电脑 AI。
       </div>
     </div>
@@ -95,6 +99,7 @@
         <span id="myScore">1000 分</span>
       </div>
       <div class="my-melds" id="myMelds"></div>
+      <div class="my-flowers" id="myFlowers" style="display:none"></div>
       <div class="my-hand" id="myHand"></div>
     </div>
 

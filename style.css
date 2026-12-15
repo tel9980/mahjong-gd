@@ -91,3 +91,13 @@ input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-rad
 .score-row{display:flex;justify-content:space-between;padding:6px 8px;border-bottom:1px solid var(--line)}
 .score-row .up{color:#1a8a3a}.score-row .down{color:var(--red)}
 .result-card .btn{margin-top:8px}
+
+/* 花色着色 + 花牌展示 */
+.suit-m{color:#c0392b}
+.suit-s{color:#1e8449}
+.suit-p{color:#1f5fa8}
+.suit-z{color:var(--red)}
+.suit-h{color:#8e44ad}
+.tile.suit-h{background:linear-gradient(180deg,#f9f1ff,#eadff7)}
+.my-flowers{font-size:12px;min-height:18px;opacity:.92;margin-bottom:3px;color:#f0d78c}
+.opp .opp-flowers{font-size:10px;opacity:.8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -155,8 +155,39 @@ function makeThirteenOrphans(cnt, wilds) {
   return { melds: [], thirteenOrphans: true, pair };
 }
 
+// 十三不靠：14 张牌 = 13 种互不相靠的牌 + 1 张重复（作将）。
+// 「互不相靠」：同花色任意两张数字差 ≥ 3，字牌各不相同。不计赖子替身，按字面牌值判断。
+function makeThirteenBuKao(hand) {
+  if (hand.length !== 14) return null;
+  const cnt = new Int8Array(N);
+  for (const t of hand) {
+    const i = TILE_TO_IDX.get(t);
+    if (i === undefined) return null;
+    cnt[i]++;
+  }
+  let distinct = 0, dup = 0;
+  for (let i = 0; i < N; i++) {
+    const c = cnt[i];
+    if (c === 0) continue;
+    distinct++;
+    if (c === 2) dup++;
+    else if (c !== 1) return null;
+  }
+  if (distinct !== 13 || dup !== 1) return null;
+  // 数牌：同花色相邻两张距离 1 或 2 即「相靠」
+  for (let i = 0; i < 27; i++) {
+    if (!cnt[i]) continue;
+    const pos = i % 9;
+    for (let d = 1; d <= 2; d++) {
+      if (pos + d < 9 && cnt[i + d]) return null;
+    }
+  }
+  return { melds: [], thirteenBuKao: true };
+}
+
 function solutionKey(sol) {
   if (sol.thirteenOrphans) return '13';
+  if (sol.thirteenBuKao) return '13bk';
   if (sol.sevenPairs) return '7p' + (sol.dragonSevenPairs ? ':d' : '');
   return sol.melds.map(m => (m.type === 'chow' ? 'c' : 'p') + (m.tile || '*')).sort().join('|');
 }
@@ -188,6 +219,8 @@ export function canWin(hand, wildTile = null, meldCount = 0) {
     if (sp) push(sp);
     const th = makeThirteenOrphans(split.cnt, split.wilds);
     if (th) push(th);
+    const bk = makeThirteenBuKao(hand);
+    if (bk) push(bk);
   }
 
   return solutions.length ? { solutions } : null;
@@ -231,9 +264,14 @@ function computeFans({ sol, melds, allTiles, winBySelf, context }) {
   const openMelds = melds.filter(m => m.open);
   if (openMelds.length === 0) add('门清', 1);
   if (winBySelf) add('自摸', 1);
+  if (context.flowers) add('花牌', context.flowers);
 
   if (sol.thirteenOrphans) {
     add('十三幺', 8);
+    return fans;
+  }
+  if (sol.thirteenBuKao) {
+    add('十三不靠', 6);
     return fans;
   }
 
