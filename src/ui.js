@@ -467,6 +467,31 @@ function tenpaiHint(snap, mySeat) {
   }
 }
 
+const CLAIM_NAMES = { pung: '碰', chow: '吃', kong: '杠', win: '胡' };
+// 牌河：按座位分组，每行一位玩家的弃牌；最新一张高亮，被吃碰杠胡取走的淡显
+function riverHTML(snap, mySeat, m) {
+  const ds = snap.discards || [];
+  if (!ds.length) return '';
+  const order = [];
+  const bySeat = new Map();
+  ds.forEach((d, i) => {
+    if (!bySeat.has(d.seat)) { bySeat.set(d.seat, []); order.push(d.seat); }
+    bySeat.get(d.seat).push({ ...d, idx: i });
+  });
+  const claimed = ds.filter(d => d.claimed).length;
+  const head = `<div class="river-head"><span>牌河</span><span>共 ${ds.length} 张${claimed ? ` · 被取走 ${claimed}` : ''}</span></div>`;
+  const rows = order.map(seat => {
+    const tiles = bySeat.get(seat);
+    const chips = tiles.map(t => {
+      const cls = `river-tile suit-${t.tile[1]}${t.claimed ? ' claimed' : ''}${t.idx === ds.length - 1 ? ' latest' : ''}`;
+      const tip = t.claimed ? `被${CLAIM_NAMES[t.claimed] || ''}` : '';
+      return `<span class="${cls}" title="${esc(tip)}">${esc(tileName(t.tile))}</span>`;
+    }).join('');
+    return `<div class="river-row"><span class="river-who">${esc(plainWho(seat, snap, m))}</span><div class="river-tiles">${chips}</div></div>`;
+  }).join('');
+  return head + rows;
+}
+
 function render(snap, mySeat, m) {
   if (!snap) return;
   $('wallInfo').textContent = `牌墙 ${snap.wallLeft}`;
@@ -490,10 +515,20 @@ function render(snap, mySeat, m) {
     $('discardLabel').textContent = `${plainWho(snap.lastDiscard.from, snap, m)} 打出`;
     $('lastDiscard').textContent = tileName(snap.lastDiscard.tile);
     $('lastDiscard').className = `last-discard suit-${snap.lastDiscard.tile[1]}`;
-  } else {
-    $('discardLabel').textContent = snap.kangFrom !== null && snap.kangFrom !== undefined ? `座位${snap.kangFrom} 补杠` : '牌河';
+  } else if (snap.kangFrom !== null && snap.kangFrom !== undefined) {
+    $('discardLabel').textContent = `${plainWho(snap.kangFrom, snap, m)} 补杠`;
     $('lastDiscard').textContent = snap.kangTile ? tileName(snap.kangTile) : '—';
     $('lastDiscard').className = 'last-discard' + (snap.kangTile ? ` suit-${snap.kangTile[1]}` : '');
+  } else if (snap.discards && snap.discards.length) {
+    const last = snap.discards[snap.discards.length - 1];
+    const taken = last.claimed ? `（被${CLAIM_NAMES[last.claimed] || ''}）` : '';
+    $('discardLabel').textContent = `${plainWho(last.seat, snap, m)} 打出${taken}`;
+    $('lastDiscard').textContent = tileName(last.tile);
+    $('lastDiscard').className = `last-discard suit-${last.tile[1]}`;
+  } else {
+    $('discardLabel').textContent = '牌河';
+    $('lastDiscard').textContent = '—';
+    $('lastDiscard').className = 'last-discard';
   }
   const st = $('statusLine');
   st.textContent = statusText(snap, mySeat, m);
@@ -501,10 +536,7 @@ function render(snap, mySeat, m) {
                     (snap.phase === PHASE.CLAIM && !!snap.pendingClaims[mySeat]);
   st.className = 'status-line' + (myTurnNow ? ' mine' : '');
   const river = $('river');
-  if (river) {
-    river.innerHTML = (snap.discards || []).slice(-20).map(d =>
-      `<span class="river-tile suit-${d.tile[1]}" title="座位${d.seat} 打出">${esc(tileName(d.tile))}</span>`).join('');
-  }
+  if (river) river.innerHTML = riverHTML(snap, mySeat, m);
 
   const myArea = document.querySelector('.my-area');
   const me = snap.players[mySeat];

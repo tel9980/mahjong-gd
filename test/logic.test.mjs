@@ -142,6 +142,41 @@ test('抢杠胡：补杠时其他人可胡，点炮者为补杠者，带抢杠�
   assert.notDeepEqual(g.players.map(p => p.score), scoreBefore, '分数发生变化');
 });
 
+test('牌河记录：被碰/点炮胡取走的牌带 claimed 标记', () => {
+  // 碰
+  const g = new MahjongGame({ seed: 7, aiSeats: [1, 2, 3] });
+  const t = g.wildTile === '7m' ? '8m' : '7m';
+  g.players[0].hand = [t, ...tiles('1m2m4m 4s5s6s 7p8p9p 2z3z5z 6z 9s')].slice(0, 14);
+  g.players[1].hand = [t, t, ...tiles('1s4s7s 2p4p6p 1z3z5z 7z 9m 2m 6m')].slice(0, 13);
+  g.players[2].hand = tiles('1m5m8m 2s5s8s 3p6p9p 2z4z6z 9z');
+  g.players[3].hand = tiles('3m6m9m 3s6s9s 1p5p8p 1z7z 5z');
+  g.phase = PHASE.DISCARD; g.turn = 0; g.drawnTile = null;
+  const d = g.discard(t);
+  assert.ok(d.ok, '应能出牌');
+  let last = g.discards[g.discards.length - 1];
+  assert.equal(last.tile, t); assert.equal(last.seat, 0);
+  assert.equal(last.claimed, undefined, '刚打出的牌还没有被取走');
+  assert.ok(g.pendingClaims[1]?.pung, '座位1 应能碰');
+  const r = g.claimMelds(1, 'pung');
+  assert.ok(r.ok);
+  last = g.discards[g.discards.length - 1];
+  assert.equal(last.claimed, 'pung', '被碰走的牌要标记');
+  assert.equal(g.lastDiscard, null);
+
+  // 点炮胡
+  const g2 = new MahjongGame({ seed: 5, aiSeats: [1, 2, 3] });
+  const w = g2.wildTile === '7m' ? '8m' : '7m';
+  g2.players[0].hand = sortTiles([w, ...tiles('2p2p 5p5p 8p8p 1z1z 3z3z 6z6z 9z')]);
+  g2.players[1].hand = tiles(`${w} 1m2m3m 4m5m6m 1s2s3s 4s5s6s`);
+  g2.players[2].hand = tiles('3m6m9m 3s6s9s 2p4p7p 1z7z 5z');
+  g2.players[3].hand = tiles('1m5m8m 2s5s8s 3p6p9p 2z4z6z 9z');
+  g2.phase = PHASE.DISCARD; g2.turn = 0; g2.drawnTile = null;
+  assert.ok(g2.discard(w).ok);
+  assert.equal(g2.pendingClaims[1]?.win, true, '座位1 应能点炮胡');
+  assert.ok(g2.ronWin(1).ok);
+  assert.equal(g2.discards[g2.discards.length - 1].claimed, 'win', '被胡走的牌要标记');
+});
+
 test('AI 决策：孤张字牌优先打出', () => {
   const hand = tiles('1m2m3m 4m5m6m 7m8m9m 1s2s3s 1z 5z'); // 14 张，含孤张 1z 和 5z
   assert.equal(hand.length, 14);

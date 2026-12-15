@@ -139,6 +139,13 @@ export class MahjongGame {
     return { ok: true, claims: this.pendingClaims };
   }
 
+  // 标记某张已打出的牌被吃/碰/杠/胡取走（牌河里要淡掉）
+  _markDiscardClaimed(type) {
+    if (!this.lastDiscard) return;
+    const d = this.discards[this.discards.length - 1];
+    if (d && !d.claimed && d.tile === this.lastDiscard.tile && d.seat === this.lastDiscard.from) d.claimed = type;
+  }
+
   _computeClaims(from, tile) {
     const result = {};
     for (let s = 0; s < 4; s++) {
@@ -195,7 +202,8 @@ export class MahjongGame {
       return { ok: false, error: '无效的操作' };
     }
 
-    // 从打出者那里移除这张牌（已经不在手里，只需清 lastDiscard）
+    // 从牌河标记这张牌已被取走，并从打出去的状态里清掉
+    this._markDiscardClaimed(type);
     this.lastDiscard = null;
     this.pendingClaims = {};
     this._log(`座位${seat} ${type} 了 ${tile}`);
@@ -241,6 +249,8 @@ export class MahjongGame {
       this.kangFrom = null; // 抢杠成功，取消补杠
       this.kangTile = null;
       this.lastDiscard = null;
+    } else {
+      this._markDiscardClaimed('win');
     }
     this._finishWin(seat, robFrom, s, false);
     return { ok: true };
