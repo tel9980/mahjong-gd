@@ -528,7 +528,7 @@ function render(snap, mySeat, m) {
   } else {
     $('discardLabel').textContent = '牌河';
     $('lastDiscard').textContent = '—';
-    $('lastDiscard').className = 'last-discard';
+    $('lastDiscard').className = 'last-discard empty';
   }
   const st = $('statusLine');
   st.textContent = statusText(snap, mySeat, m);

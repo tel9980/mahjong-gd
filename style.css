@@ -163,3 +163,22 @@ input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-rad
 .my-hint{font-size:12px;color:#ffe49a;min-height:18px;margin:2px 0 4px;text-align:center}
 .who-tag{font-size:10px;font-weight:400;opacity:.8;margin-left:4px;padding:1px 4px;border:1px solid rgba(255,255,255,.35);border-radius:6px}
 .handoff-icon{font-weight:800}
+
+/* v5 牌面可读性：数字统一墨色，花色用底部色条区分（红/绿字不再压在深绿桌面上发虚） */
+.suit-m{--suit:#c0392b;color:#b3261e}
+.suit-s{--suit:#2e8b57;color:#14663c}
+.suit-p{--suit:#2f6fb5;color:#1b4f8c}
+.suit-z{--suit:#a93226;color:#a93226}
+.suit-h{--suit:#8e44ad;color:#6b3fa0}
+.tile,.river-tile,.mini-tile,.last-discard{color:#1f2a20}
+.tile{box-shadow:inset 0 -3px 0 var(--suit,#cfc6ad),0 2px 0 #b9b09a,0 3px 5px rgba(0,0,0,.3)}
+.tile.drawn{box-shadow:inset 0 -3px 0 var(--suit,#cfc6ad),0 2px 0 #b9b09a,0 0 8px var(--gold),0 3px 5px rgba(0,0,0,.3)}
+.tile.wild{box-shadow:inset 0 -3px 0 #b9a05a,0 2px 0 #b9a05a,0 0 6px rgba(232,197,106,.6)}
+.tile.honor{color:#1f2a20}
+.tile.disabled{opacity:.72}
+.river-tile{color:#1f2a20;box-shadow:inset 0 -2px 0 var(--suit,#cfc6ad),0 1px 2px rgba(0,0,0,.25)}
+.river-tile.latest{outline:2px solid var(--gold);outline-offset:1px;box-shadow:inset 0 -2px 0 var(--suit,#cfc6ad),0 0 6px rgba(232,197,106,.55)}
+.mini-tile{color:#1f2a20;box-shadow:inset 0 -2px 0 var(--suit,#cfc6ad),0 1px 0 rgba(0,0,0,.25)}
+.mini-tile.suit-h,.mini-tile.flower{color:#6b3fa0;background:linear-gradient(180deg,#fbf4ff,#efe2fb)}
+.last-discard{display:inline-block;min-width:52px;min-height:0;font-size:15px;font-weight:800;color:#1f2a20;background:linear-gradient(180deg,#fffdf5,#eee6d0);border-radius:7px;padding:5px 14px;box-shadow:inset 0 -3px 0 var(--suit,#cfc6ad),0 2px 0 #b9b09a,0 3px 5px rgba(0,0,0,.3)}
+.last-discard.empty{min-width:0;background:none;box-shadow:none;color:rgba(245,240,225,.75);padding:5px 0}
